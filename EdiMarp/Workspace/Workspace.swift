@@ -26,7 +26,8 @@ final class Workspace: ObservableObject {
     @Published private(set) var decks: [URL]
     /// Pressed the brush with a built-in theme: show the create-theme prompt.
     @Published var showThemePrompt = false
-    @Published var sidebarMode: SidebarMode = .slides
+    /// Starts in the mode last picked (saved by `showSidebar`).
+    @Published var sidebarMode = SidebarMode(rawValue: UserDefaults.standard.string(forKey: Pref.sidebarMode) ?? "") ?? .slides
     /// Bumped to make the file explorer re-read the directory.
     @Published private(set) var treeVersion = 0
 
