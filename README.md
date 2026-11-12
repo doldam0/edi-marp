@@ -18,6 +18,9 @@ macOS 26 or later. It is not notarized yet: on first launch, open **System
 Settings → Privacy & Security** and choose **Open Anyway**. A Windows version
 is coming.
 
+The app speaks English, Korean, and Japanese. It follows the system language;
+**Settings → General → Language** picks one just for the app (applied on relaunch).
+
 ## Running it
 
 Requires macOS 26+ and Xcode 26+. PDF export (and print) shell out to the
@@ -113,6 +116,11 @@ Things worth calling out:
   (`⌃⌘I`), and the file is copied into the workspace's `assets/` folder and an image tag is
   inserted into the deck at the caret; an image already inside the workspace is referenced in
   place. The markdown stays the source of truth and the preview serves the file by path.
+- **Localized through one String Catalog.** UI strings are written in English in the
+  code and serve as keys in `EdiMarp/Resources/Localizable.xcstrings`, which holds the
+  Korean and Japanese translations; English is the development region, so any other
+  system language falls back to it. The welcome deck has a copy per
+  language under `Resources/Samples/*.lproj`.
 - **The whole folder is the workspace.** Decks and `/* @theme */` CSS are found recursively,
   so a deck in a subfolder and a theme beside it both show up.
 

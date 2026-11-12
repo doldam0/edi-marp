@@ -215,7 +215,7 @@ enum DebugScript {
         check("brush now highlights theme", workspace.isShowingTheme)
 
         if let cssEditor = workspace.currentEditor {
-            cssEditor.insertAtCaret("\nsection { background-color: #abcdef; }\n", actionName: "css 편집")
+            cssEditor.insertAtCaret("\nsection { background-color: #abcdef; }\n", actionName: "Edit CSS")
             await waitUntil { session.render?.css.contains("#abcdef") == true }
             check("theme edit re-renders deck", session.render?.css.contains("#abcdef") == true)
         } else {

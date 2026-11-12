@@ -14,8 +14,8 @@ struct WorkspaceSidebar: View {
                 get: { workspace.sidebarMode },
                 set: { workspace.sidebarMode = $0; UserDefaults.standard.set($0.rawValue, forKey: Pref.sidebarMode) }
             )) {
-                Label("슬라이드", systemImage: "rectangle.on.rectangle").tag(Workspace.SidebarMode.slides)
-                Label("파일", systemImage: "folder").tag(Workspace.SidebarMode.files)
+                Label("Slide", systemImage: "rectangle.on.rectangle").tag(Workspace.SidebarMode.slides)
+                Label("Files", systemImage: "folder").tag(Workspace.SidebarMode.files)
             }
             .pickerStyle(.segmented)
             .labelStyle(.iconOnly)
@@ -63,10 +63,10 @@ struct SlideSidebar: View {
             .listStyle(.sidebar)
             .contextMenu(forSelectionType: Int.self) { items in
                 if let index = items.first {
-                    Button("아래에 새 슬라이드") { session.selectSlide(index); session.insertSlide() }
-                    Button("복제") { session.selectSlide(index); session.duplicateSlide() }
+                    Button("New Slide Below") { session.selectSlide(index); session.insertSlide() }
+                    Button("Duplicate") { session.selectSlide(index); session.duplicateSlide() }
                     Divider()
-                    Button("삭제", role: .destructive) { session.deleteSlide(index) }
+                    Button("Delete", role: .destructive) { session.deleteSlide(index) }
                 }
             } primaryAction: { items in
                 if let index = items.first { session.selectSlide(index, focusEditor: true) }
@@ -76,7 +76,7 @@ struct SlideSidebar: View {
                 Button {
                     session.insertSlide()
                 } label: {
-                    Label("새 슬라이드", systemImage: "plus")
+                    Label("New Slide", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
@@ -104,7 +104,7 @@ private struct SlideRow: View {
                 Text("\(index + 1)")
                     .font(.caption.monospacedDigit().weight(.medium))
                     .foregroundStyle(.secondary)
-                Text(title.isEmpty ? "빈 슬라이드" : title)
+                (title.isEmpty ? Text("Empty slide") : Text(title))
                     .font(.caption)
                     .lineLimit(1)
                     .foregroundStyle(title.isEmpty ? .tertiary : .secondary)

@@ -12,7 +12,7 @@ final class DeckSession: ObservableObject {
         case editor, split, preview
         var id: String { rawValue }
         var title: String {
-            switch self { case .editor: "편집기"; case .split: "분할"; case .preview: "미리보기" }
+            switch self { case .editor: String(localized: "Editor"); case .split: String(localized: "Split"); case .preview: String(localized: "Preview") }
         }
         var symbol: String {
             switch self {
@@ -219,19 +219,19 @@ final class DeckSession: ObservableObject {
 
     func insertSlide() {
         let index = activeSlide + 1
-        apply("새 슬라이드") { Transforms.insertSlide($0, at: index) }
+        apply(String(localized: "New Slide")) { Transforms.insertSlide($0, at: index) }
         selectSlide(min(index, slideCount - 1), focusEditor: true, caret: .end)
     }
 
     func duplicateSlide() {
         let index = activeSlide
-        apply("슬라이드 복제") { Transforms.duplicateSlide($0, index) }
+        apply(String(localized: "Duplicate Slide")) { Transforms.duplicateSlide($0, index) }
         selectSlide(index + 1)
     }
 
     func deleteSlide(_ index: Int? = nil) {
         let index = index ?? activeSlide
-        apply("슬라이드 삭제") { Transforms.deleteSlide($0, index) }
+        apply(String(localized: "Delete Slide")) { Transforms.deleteSlide($0, index) }
         selectSlide(min(index, slideCount - 1))
     }
 
@@ -241,26 +241,26 @@ final class DeckSession: ObservableObject {
 
     func moveSlide(from: Int, to: Int) {
         guard deck.slides.indices.contains(to), from != to else { return }
-        apply("슬라이드 이동") { Transforms.moveSlide($0, from: from, to: to) }
+        apply(String(localized: "Move Slide")) { Transforms.moveSlide($0, from: from, to: to) }
         selectSlide(to)
     }
 
     func toggleClass(_ name: String) {
         let index = activeSlide
-        apply("\(name) 전환") { Transforms.toggleClass($0, slide: index, name: name) }
+        apply(String(localized: "Toggle \(name)")) { Transforms.toggleClass($0, slide: index, name: name) }
     }
 
     func setSlideDirective(_ key: String, _ value: String?) {
         let index = activeSlide
-        apply(value == nil ? "\(key) 제거" : "\(key) 설정") { Transforms.setSlideDirective($0, slide: index, key: key, value: value) }
+        apply(value == nil ? String(localized: "Remove \(key)") : String(localized: "Set \(key)")) { Transforms.setSlideDirective($0, slide: index, key: key, value: value) }
     }
 
     func setGlobalDirective(_ key: String, _ value: String?) {
-        apply("\(key) 설정") { Transforms.setGlobalDirective($0, key: key, value: value) }
+        apply(String(localized: "Set \(key)")) { Transforms.setGlobalDirective($0, key: key, value: value) }
     }
 
     func insertSnippet(_ snippet: Snippet) {
-        editor.insertAtCaret(snippet.text, actionName: "\(snippet.title) 삽입")
+        editor.insertAtCaret(snippet.text, actionName: String(localized: "Insert \(snippet.title)"))
     }
 
     /// Toggles a Marp `<!-- … -->` comment on the selection, or the current line
@@ -271,8 +271,8 @@ final class DeckSession: ObservableObject {
     }
 
     /// Bold / italic the selection or the word at the caret (⌘B / ⌘I).
-    func toggleBold() { editor.toggleInlineWrap("**", actionName: "굵게") }
-    func toggleItalic() { editor.toggleInlineWrap("*", actionName: "기울임") }
+    func toggleBold() { editor.toggleInlineWrap("**", actionName: String(localized: "Bold")) }
+    func toggleItalic() { editor.toggleInlineWrap("*", actionName: String(localized: "Italic")) }
 }
 
 extension Collection {

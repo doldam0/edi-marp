@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>ko</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>EdiMarp</string>
 	<key>CFBundleDocumentTypes</key>
@@ -41,7 +41,9 @@
 	<string>6.0</string>
 	<key>CFBundleLocalizations</key>
 	<array>
+		<string>en</string>
 		<string>ko</string>
+		<string>ja</string>
 	</array>
 	<key>CFBundleName</key>
 	<string>EdiMarp</string>

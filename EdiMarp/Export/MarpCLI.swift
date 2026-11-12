@@ -14,11 +14,11 @@ enum MarpCLI {
         var errorDescription: String? {
             switch self {
             case .marpNotFound:
-                "marp-cli를 찾을 수 없습니다. `npm i -g @marp-team/marp-cli` 로 설치하거나 앱에 동봉해야 합니다."
+                String(localized: "marp-cli wasn’t found. Install it with `npm i -g @marp-team/marp-cli`.")
             case .chromeNotFound:
-                "PDF 렌더링에 필요한 Chrome을 찾을 수 없습니다. Google Chrome을 설치해 주세요."
+                String(localized: "Google Chrome wasn’t found.")
             case .failed(let message):
-                "PDF 변환에 실패했습니다.\n\(message)"
+                String(localized: "PDF conversion failed.\n\(message)")
             }
         }
     }
@@ -97,7 +97,7 @@ enum MarpCLI {
                     continuation.resume()
                 } else {
                     let data = errorPipe.fileHandleForReading.readDataToEndOfFile()
-                    let message = String(data: data, encoding: .utf8) ?? "알 수 없는 오류 (코드 \(finished.terminationStatus))"
+                    let message = String(data: data, encoding: .utf8) ?? String(localized: "Unknown error (code \(finished.terminationStatus))")
                     continuation.resume(throwing: MarpError.failed(message))
                 }
             }

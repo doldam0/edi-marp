@@ -27,7 +27,7 @@ struct EdiMarpApp: App {
         .commands { DeckCommands() }
         .defaultSize(width: 1360, height: 860)
 
-        Window("발표", id: PresenterController.windowID) {
+        Window("Present", id: PresenterController.windowID) {
             PresenterView()
                 .environmentObject(presenter)
         }

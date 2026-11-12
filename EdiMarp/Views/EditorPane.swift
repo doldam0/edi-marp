@@ -20,9 +20,9 @@ struct EditorPane: View {
     private var header: some View {
         HStack(spacing: 6) {
             shortcut(symbol: "chevron.left.forwardslash.chevron.right", active: workspace.isShowingDeck,
-                     help: "덱 마크다운") { workspace.showDeckFile() }
+                     help: "Deck markdown") { workspace.showDeckFile() }
             shortcut(symbol: "paintbrush", active: workspace.isShowingTheme,
-                     help: "테마 CSS 편집") { workspace.showThemeFile() }
+                     help: "Edit Theme CSS") { workspace.showThemeFile() }
 
             Divider().frame(height: 14)
 
@@ -43,7 +43,7 @@ struct EditorPane: View {
         .background(.bar)
     }
 
-    private func shortcut(symbol: String, active: Bool, help: String, action: @escaping () -> Void) -> some View {
+    private func shortcut(symbol: String, active: Bool, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .frame(width: 24, height: 20)
@@ -63,13 +63,12 @@ struct EditorPane: View {
                 .id(workspace.currentFileURL)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ContentUnavailableView("열 수 없는 파일", systemImage: "doc",
-                                   description: Text("텍스트 파일만 편집기에서 열 수 있습니다."))
+            ContentUnavailableView("Can’t Open File", systemImage: "doc")
         }
     }
 
     private var currentName: String {
-        workspace.showThemePrompt ? "새 테마" : workspace.currentFileURL.lastPathComponent
+        workspace.showThemePrompt ? String(localized: "New Theme") : workspace.currentFileURL.lastPathComponent
     }
 }
 
@@ -83,20 +82,17 @@ private struct ThemePromptView: View {
             Image(systemName: "paintbrush.pointed")
                 .font(.system(size: 42))
                 .foregroundStyle(.tertiary)
-            Text(.init("현재 내장 테마 **\(workspace.deck.deck.theme)** 를 사용 중입니다."))
+            Text(.init("**\(workspace.deck.deck.theme)** is a built-in theme and can’t be edited."))
                 .font(.title3)
-            Text("내장 테마는 직접 편집할 수 없습니다.\n커스텀 테마를 만들고 편집하시겠습니까?")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
             Button {
                 workspace.createCustomTheme()
             } label: {
-                Label("커스텀 테마 만들기", systemImage: "plus")
+                Label("Create Custom Theme", systemImage: "plus")
                     .padding(.horizontal, 6)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            Button("취소") {
+            Button("Cancel") {
                 workspace.showThemePrompt = false
                 workspace.showDeckFile()
             }

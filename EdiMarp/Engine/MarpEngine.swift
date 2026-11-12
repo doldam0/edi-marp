@@ -15,8 +15,8 @@ enum EngineError: LocalizedError {
     case missingBundle
     var errorDescription: String? {
         switch self {
-        case .badResponse: "렌더 엔진이 알 수 없는 응답을 보냈습니다."
-        case .missingBundle: "렌더 엔진 번들(engine.js)을 찾을 수 없습니다."
+        case .badResponse: String(localized: "The render engine sent an unexpected response.")
+        case .missingBundle: String(localized: "The render engine bundle (engine.js) wasn’t found.")
         }
     }
 }

@@ -37,7 +37,7 @@ struct PresenterView: View {
             if let session = presenter.session {
                 PresenterStage(session: session, presenter: presenter)
             } else {
-                ContentUnavailableView("발표할 덱이 없습니다", systemImage: "play.slash", description: Text("문서 창에서 ⌥⌘P 로 발표를 시작하세요."))
+                ContentUnavailableView("No Deck to Present", systemImage: "play.slash")
             }
         }
         .background(Color.black)
@@ -116,14 +116,14 @@ private struct NotesPane: View {
                 .foregroundStyle(.white)
             let notes = session.notes(for: presenter.index)
             ScrollView {
-                Text(notes.isEmpty ? "발표자 노트가 없습니다.\n슬라이드에 <!-- 메모 --> 를 적어 보세요." : notes.joined(separator: "\n\n"))
+                (notes.isEmpty ? Text("No Speaker Notes") : Text(notes.joined(separator: "\n\n")))
                     .font(.body)
                     .foregroundStyle(notes.isEmpty ? Color.white.opacity(0.45) : Color.white.opacity(0.9))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
             if presenter.index + 1 < presenter.count, let render = session.render, let next = session.svg(for: presenter.index + 1) {
-                Text("다음").font(.caption).foregroundStyle(.white.opacity(0.6))
+                Text("Next").font(.caption).foregroundStyle(.white.opacity(0.6))
                 SlideWebView(css: render.css, svg: next, passthrough: true)
                     .aspectRatio(render.aspect, contentMode: .fit)
                     .background(Color.white.opacity(0.08))

@@ -32,6 +32,7 @@ final class Workspace: ObservableObject {
 
     private var editors: [URL: EditorController] = [:]
     private var saveTasks: [URL: Task<Void, Never>] = [:]
+    private var terminateObserver: NSObjectProtocol?
 
     init?(ref: WorkspaceRef) {
         guard let root = ref.resolve() else { return nil }
@@ -60,9 +61,15 @@ final class Workspace: ObservableObject {
         editors[deckURL] = deck.editor
         deck.editor.onSave = { [weak self] in self?.saveAll() }
         RecentWorkspaces.add(ref)
+        // Flush pending autosaves on quit (and on relaunch for a language change).
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.saveAll() }
+        }
     }
 
     deinit {
+        if let terminateObserver { NotificationCenter.default.removeObserver(terminateObserver) }
         if scoped { root.stopAccessingSecurityScopedResource() }
     }
 
@@ -169,7 +176,7 @@ final class Workspace: ObservableObject {
 
         @import '\(builtin)';
 
-        /* 여기에 \(name) 커스텀 스타일을 작성하세요. */
+        /* \(String(localized: "Write your \(name) custom styles here.")) */
         section {
 
         }
@@ -259,8 +266,8 @@ final class Workspace: ObservableObject {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.image]
-        panel.prompt = "추가"
-        panel.message = "덱에 추가할 이미지를 선택하세요"
+        panel.prompt = String(localized: "Add")
+        panel.message = String(localized: "Choose images to add to the deck")
         guard panel.runModal() == .OK else { return }
         for url in panel.urls { insertImage(from: url) }
     }
@@ -290,7 +297,7 @@ final class Workspace: ObservableObject {
     private func insertImageTag(for assetURL: URL) {
         showDeckFile()
         let rel = Workspace.relativePath(from: deckURL.deletingLastPathComponent(), to: assetURL)
-        deck.editor.insertAtCaret("![](\(rel))", actionName: "이미지 삽입")
+        deck.editor.insertAtCaret("![](\(rel))", actionName: String(localized: "Insert Image"))
         bumpTree()
     }
 

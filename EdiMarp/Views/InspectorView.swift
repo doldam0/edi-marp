@@ -9,16 +9,16 @@ struct InspectorView: View {
     var body: some View {
         Form {
             if let slide = session.activeSlideModel {
-                Section("슬라이드 \(slide.index + 1)") {
-                    Toggle("리드 (lead)", isOn: classBinding("lead", slide))
-                    Toggle("반전 (invert)", isOn: classBinding("invert", slide))
-                    Toggle("페이지 번호", isOn: paginateBinding(slide))
-                    DirectiveColorRow(session: session, slide: slide, key: "backgroundColor", title: "배경색", fallback: .white)
-                    DirectiveColorRow(session: session, slide: slide, key: "color", title: "글자색", fallback: .black)
+                Section("Slide \(slide.index + 1)") {
+                    Toggle("Lead", isOn: classBinding("lead", slide))
+                    Toggle("Invert", isOn: classBinding("invert", slide))
+                    Toggle("Page numbers", isOn: paginateBinding(slide))
+                    DirectiveColorRow(session: session, slide: slide, key: "backgroundColor", title: String(localized: "Background"), fallback: .white)
+                    DirectiveColorRow(session: session, slide: slide, key: "color", title: String(localized: "Text color"), fallback: .black)
                 }
                 let others = slide.declared.filter { !["class", "paginate", "backgroundColor", "color"].contains($0.key) }
                 if !others.isEmpty {
-                    Section("이 슬라이드의 디렉티브") {
+                    Section("Directives on this slide") {
                         ForEach(Array(others.enumerated()), id: \.offset) { _, directive in
                             HStack {
                                 Text((directive.isSpot ? "_" : "") + directive.key)
@@ -35,50 +35,38 @@ struct InspectorView: View {
                 }
             }
 
-            Section("덱") {
-                Picker("테마", selection: Binding(
+            Section("Deck") {
+                Picker("Theme", selection: Binding(
                     get: { session.deck.theme },
                     set: { session.setGlobalDirective("theme", $0) }
                 )) {
-                    Section("내장") {
+                    Section("Built-in") {
                         ForEach(ThemeCatalog.all) { theme in
                             Text(theme.label).tag(theme.name)
                         }
                     }
                     let workspaceThemes = session.workspaceThemeNames
                     if !workspaceThemes.isEmpty {
-                        Section("워크스페이스") {
+                        Section("Workspace") {
                             ForEach(workspaceThemes, id: \.self) { name in
                                 Text(name).tag(name)
                             }
                         }
                     }
                 }
-                Picker("비율", selection: Binding(
+                Picker("Aspect ratio", selection: Binding(
                     get: { session.deck.globals["size"] ?? "16:9" },
                     set: { session.setGlobalDirective("size", $0 == "16:9" ? nil : $0) }
                 )) {
                     Text("16:9").tag("16:9")
                     Text("4:3").tag("4:3")
                 }
-                Toggle("페이지 번호", isOn: Binding(
+                Toggle("Page numbers", isOn: Binding(
                     get: { session.deck.frontmatterValues["paginate"] == "true" },
                     set: { session.setGlobalDirective("paginate", $0 ? "true" : nil) }
                 ))
-                DirectiveTextRow(session: session, key: "header", title: "머리글")
-                DirectiveTextRow(session: session, key: "footer", title: "바닥글")
-            }
-
-            Section {
-                if let theme = ThemeCatalog.all.first(where: { $0.name == session.deck.theme }) {
-                    Text(theme.detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else if session.workspaceThemeNames.contains(session.deck.theme) {
-                    Text("워크스페이스 테마 · 붓 버튼으로 편집")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
+                DirectiveTextRow(session: session, key: "header", title: String(localized: "Header"))
+                DirectiveTextRow(session: session, key: "footer", title: String(localized: "Footer"))
             }
         }
         .formStyle(.grouped)
@@ -136,7 +124,7 @@ private struct DirectiveColorRow: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.tertiary)
-                .help("\(title) 제거")
+                .help("Remove \(title)")
             }
         }
     }
@@ -151,7 +139,7 @@ private struct DirectiveTextRow: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(title, text: $text, prompt: Text("없음"))
+        TextField(title, text: $text, prompt: Text("None"))
             .focused($focused)
             .onAppear { text = session.deck.frontmatterValues[key] ?? "" }
             .onChange(of: session.deck.frontmatterValues[key]) { _, value in

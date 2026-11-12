@@ -34,16 +34,79 @@ final class FontPanelController: NSObject {
 }
 
 struct SettingsView: View {
+    /// Reopens on the tab used last.
+    @AppStorage("settingsTab") private var tab = "general"
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
+            GeneralSettings()
+                .tabItem { Label("General", systemImage: "gearshape") }
+                .tag("general")
             EditorSettings()
-                .tabItem { Label("편집기", systemImage: "textformat") }
+                .tabItem { Label("Editor", systemImage: "textformat") }
+                .tag("editor")
             DocumentSettings()
-                .tabItem { Label("문서", systemImage: "doc.text") }
+                .tabItem { Label("Document", systemImage: "doc.text") }
+                .tag("document")
             ExportSettings()
-                .tabItem { Label("내보내기", systemImage: "square.and.arrow.up") }
+                .tabItem { Label("Export", systemImage: "square.and.arrow.up") }
+                .tag("export")
         }
         .frame(width: 460)
+    }
+}
+
+/// The app's language: follows the system unless one is picked here. macOS
+/// reads `AppleLanguages` at launch, so a change applies after a relaunch.
+enum AppLanguage {
+    static let options: [(code: String, name: String)] = [("en", "English"), ("ko", "한국어"), ("ja", "日本語")]
+
+    /// The language this run started in (first read before any change).
+    static let atLaunch = current
+
+    static var current: String {
+        let domain = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
+        let code = (domain?["AppleLanguages"] as? [String])?.first ?? ""
+        return options.first { code.hasPrefix($0.code) }?.code ?? ""
+    }
+
+    static func set(_ code: String) {
+        if code.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        } else {
+            UserDefaults.standard.set([code], forKey: "AppleLanguages")
+        }
+    }
+
+    static func relaunch() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+    }
+}
+
+private struct GeneralSettings: View {
+    @State private var language = AppLanguage.current
+
+    var body: some View {
+        Form {
+            Picker("Language", selection: $language) {
+                Text("System Default").tag("")
+                ForEach(AppLanguage.options, id: \.code) { option in
+                    Text(verbatim: option.name).tag(option.code)
+                }
+            }
+            .onChange(of: language) { _, code in AppLanguage.set(code) }
+            if language != AppLanguage.atLaunch {
+                HStack {
+                    Spacer()
+                    Button("Restart to Apply") { AppLanguage.relaunch() }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
@@ -60,12 +123,12 @@ private struct EditorSettings: View {
     }
 
     private var fontLabel: String {
-        fontName.isEmpty ? "시스템 고정폭" : (currentFont.displayName ?? fontName)
+        fontName.isEmpty ? String(localized: "System Monospaced") : (currentFont.displayName ?? fontName)
     }
 
     var body: some View {
         Form {
-            Section("글꼴") {
+            Section("Font") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(fontLabel).font(.custom(currentFont.fontName, size: 13))
@@ -73,9 +136,9 @@ private struct EditorSettings: View {
                     }
                     Spacer()
                     if !fontName.isEmpty {
-                        Button("기본값") { fontName = "" }
+                        Button("Default") { fontName = "" }
                     }
-                    Button("글꼴 선택…") {
+                    Button("Choose Font…") {
                         FontPanelController.shared.present(current: currentFont) { font in
                             fontName = font.fontName
                             fontSize = min(24, max(10, Double(font.pointSize)))
@@ -88,17 +151,14 @@ private struct EditorSettings: View {
                         Text("\(Int(fontSize)) pt").monospacedDigit().frame(width: 48, alignment: .trailing)
                     }
                 }
-                Text("편집기 글꼴과 크기. 미리보기는 테마가 정합니다.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            Section("표시") {
-                Toggle("줄 번호와 슬라이드 배지", isOn: $showGutter)
-                Toggle("맞춤법 검사", isOn: $spellCheck)
+            Section {
+                Toggle("Line Numbers", isOn: $showGutter)
+                Toggle("Check Spelling", isOn: $spellCheck)
                 Toggle("Vim Mode", isOn: $vimMode)
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
     }
 }
 
@@ -107,18 +167,13 @@ private struct DocumentSettings: View {
 
     var body: some View {
         Form {
-            Section("새 문서") {
-                Picker("기본 테마", selection: $defaultTheme) {
-                    ForEach(ThemeCatalog.all) { theme in
-                        Text(theme.label).tag(theme.name)
-                    }
+            Picker("Default Theme", selection: $defaultTheme) {
+                ForEach(ThemeCatalog.all) { theme in
+                    Text(theme.label).tag(theme.name)
                 }
-                Text("새 워크스페이스의 시작 덱에 쓰이는 테마입니다. 워크스페이스에 둔 `/* @theme */` CSS는 자동으로 인식됩니다.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
     }
 }
 
@@ -131,23 +186,16 @@ private struct ExportSettings: View {
 
     var body: some View {
         Form {
-            Section("PDF · 프린트") {
-                status(label: "marp-cli", url: marp,
-                       missing: "설치 필요: npm i -g @marp-team/marp-cli")
-                status(label: "Chrome", url: chrome,
-                       missing: "Google Chrome가 필요합니다")
-                Text("PDF와 프린트는 marp-cli가 헤드리스 Chrome으로 렌더합니다. 미리보기와 HTML 내보내기에는 필요 없습니다.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Section("PDF · Print") {
+                status(label: "marp-cli", url: marp, missing: "npm i -g @marp-team/marp-cli")
+                status(label: "Google Chrome", url: chrome, missing: String(localized: "Not Found"))
             }
-            Section("경로 직접 지정 (선택)") {
-                pathRow(title: "marp 실행 파일", binding: $marpPath, chooseDirectories: false)
+            Section("Paths") {
+                pathRow(title: "marp", binding: $marpPath, chooseDirectories: false)
                 pathRow(title: "Chrome", binding: $chromePath, chooseDirectories: false)
-                Text("비워 두면 자동으로 찾습니다. 앱에 marp-cli를 동봉하면 설치 없이 동작합니다.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
     }
 
     private func status(label: String, url: URL?, missing: String) -> some View {
@@ -165,11 +213,11 @@ private struct ExportSettings: View {
 
     private func pathRow(title: String, binding: Binding<String>, chooseDirectories: Bool) -> some View {
         HStack {
-            TextField(title, text: binding, prompt: Text("자동"))
+            TextField(title, text: binding, prompt: Text("Automatic"))
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Button("찾아보기…") {
+            Button("Browse…") {
                 let panel = NSOpenPanel()
                 panel.canChooseFiles = true
                 panel.canChooseDirectories = chooseDirectories
@@ -180,7 +228,7 @@ private struct ExportSettings: View {
                 }
             }
             if !binding.wrappedValue.isEmpty {
-                Button("지우기") { binding.wrappedValue = "" }
+                Button("Clear") { binding.wrappedValue = "" }
             }
         }
     }

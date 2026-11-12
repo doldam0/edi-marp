@@ -264,10 +264,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             if inner.hasPrefix(" ") { inner.removeFirst() }
             if inner.hasSuffix(" ") { inner.removeLast() }
             replacement = leading + inner + trailing
-            actionName = "주석 해제"
+            actionName = String(localized: "Uncomment")
         } else {
             replacement = leading + "<!-- " + core + " -->" + trailing
-            actionName = "주석 추가"
+            actionName = String(localized: "Comment")
             caretInsideEmpty = core.isEmpty && !hasSelection
         }
 
