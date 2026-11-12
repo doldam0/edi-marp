@@ -26,33 +26,27 @@ enum MarpCLI {
     /// The `marp` executable: an explicit override from Settings first, then a
     /// copy bundled in the app (for distribution), then Homebrew / npm global.
     static func findMarp() -> URL? {
-        let override = UserDefaults.standard.string(forKey: Pref.marpPath) ?? ""
-        if !override.isEmpty, FileManager.default.isExecutableFile(atPath: override) {
-            return URL(fileURLWithPath: override)
-        }
-        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("marp-cli/marp"),
-           FileManager.default.isExecutableFile(atPath: bundled.path) {
-            return bundled
-        }
-        let candidates = [
+        let bundled = Bundle.main.resourceURL?.appendingPathComponent("marp-cli/marp").path
+        return locate(override: Pref.marpPath, then: [bundled].compactMap { $0 } + [
             "/opt/homebrew/bin/marp",
             "/usr/local/bin/marp",
             "/opt/homebrew/lib/node_modules/@marp-team/marp-cli/marp-cli.js",
-        ]
-        return candidates.lazy.map(URL.init(fileURLWithPath:)).first { FileManager.default.isExecutableFile(atPath: $0.path) }
+        ], where: FileManager.default.isExecutableFile(atPath:))
     }
 
     static func findChrome() -> URL? {
-        let override = UserDefaults.standard.string(forKey: Pref.chromePath) ?? ""
-        if !override.isEmpty, FileManager.default.fileExists(atPath: override) {
-            return URL(fileURLWithPath: override)
-        }
-        let candidates = [
+        locate(override: Pref.chromePath, then: [
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
             "/Applications/Chromium.app/Contents/MacOS/Chromium",
             "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        ]
-        return candidates.lazy.map(URL.init(fileURLWithPath:)).first { FileManager.default.fileExists(atPath: $0.path) }
+        ], where: FileManager.default.fileExists(atPath:))
+    }
+
+    /// The path set in Settings under `key` if it passes `usable`, else the
+    /// first of `paths` that does.
+    private static func locate(override key: String, then paths: [String], where usable: (String) -> Bool) -> URL? {
+        let override = UserDefaults.standard.string(forKey: key) ?? ""
+        return ([override] + paths).first { !$0.isEmpty && usable($0) }.map(URL.init(fileURLWithPath:))
     }
 
     /// Converts `source` to a PDF at `output`. The markdown is written to a
@@ -65,7 +59,7 @@ enum MarpCLI {
 
         let directory = deckURL.deletingLastPathComponent()
         let tempURL = directory.appendingPathComponent(".ediexport-\(UUID().uuidString).md")
-        try source.data(using: .utf8)?.write(to: tempURL)
+        try tempURL.writeText(source)
         defer { try? FileManager.default.removeItem(at: tempURL) }
 
         var arguments = [tempURL.path, "--pdf", "--allow-local-files", "--no-config-file", "-o", output.path]

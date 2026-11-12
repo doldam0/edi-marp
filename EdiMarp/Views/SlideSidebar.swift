@@ -12,7 +12,7 @@ struct WorkspaceSidebar: View {
         VStack(spacing: 0) {
             Picker("", selection: Binding(
                 get: { workspace.sidebarMode },
-                set: { workspace.sidebarMode = $0; UserDefaults.standard.set($0.rawValue, forKey: Pref.sidebarMode) }
+                set: { workspace.showSidebar($0) }
             )) {
                 Label("Slide", systemImage: "rectangle.on.rectangle").tag(Workspace.SidebarMode.slides)
                 Label("Files", systemImage: "folder").tag(Workspace.SidebarMode.files)

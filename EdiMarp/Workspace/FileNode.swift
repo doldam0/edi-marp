@@ -28,8 +28,8 @@ struct FileNode: Identifiable, Hashable {
     }
 
     var ext: String { url.pathExtension.lowercased() }
-    var isMarkdown: Bool { ext == "md" || ext == "markdown" }
-    var isCSS: Bool { ext == "css" }
+    var isMarkdown: Bool { url.isMarkdownFile }
+    var isCSS: Bool { url.isCSSFile }
     var isImage: Bool { ["png", "jpg", "jpeg", "gif", "svg", "webp", "heic"].contains(ext) }
     var isTextEditable: Bool { isMarkdown || isCSS || ["txt", "json", "yaml", "yml", "html", "js", "ts"].contains(ext) }
 
@@ -39,5 +39,25 @@ struct FileNode: Identifiable, Hashable {
         if isCSS { return "paintbrush" }
         if isImage { return "photo" }
         return "doc"
+    }
+}
+
+extension URL {
+    var isMarkdownFile: Bool { ["md", "markdown"].contains(pathExtension.lowercased()) }
+    var isCSSFile: Bool { pathExtension.lowercased() == "css" }
+
+    /// Whether this is a file or folder somewhere under `root` (not `root` itself).
+    func isInside(_ root: URL) -> Bool {
+        standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/")
+    }
+
+    /// The file as UTF-8 text, or an empty string when it can't be read.
+    func readText() -> String {
+        (try? String(contentsOf: self, encoding: .utf8)) ?? ""
+    }
+
+    /// Replaces the file with `text` as UTF-8, atomically.
+    func writeText(_ text: String) throws {
+        try Data(text.utf8).write(to: self, options: .atomic)
     }
 }

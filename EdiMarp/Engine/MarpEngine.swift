@@ -33,8 +33,7 @@ final class MarpEngine: NSObject, WKNavigationDelegate {
     static let didReloadNotification = Notification.Name("MarpEngineDidReload")
 
     private let webView: WKWebView
-    private var ready = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private let ready = ReadyGate()
     private let engineURL: URL?
     private var watch: DispatchSourceFileSystemObject?
 
@@ -48,14 +47,13 @@ final class MarpEngine: NSObject, WKNavigationDelegate {
     }
 
     private func load() {
+        ready.close()
         guard let engineURL else { return }
         webView.loadFileURL(engineURL, allowingReadAccessTo: engineURL.deletingLastPathComponent())
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        ready = true
-        waiters.forEach { $0.resume() }
-        waiters.removeAll()
+        ready.open()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -68,20 +66,13 @@ final class MarpEngine: NSObject, WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         NSLog("EdiMarp engine: web content process terminated; reloading")
-        ready = false
         load()
-    }
-
-    private func waitUntilReady() async {
-        if ready { return }
-        await withCheckedContinuation { waiters.append($0) }
     }
 
     // MARK: Live reload
 
     /// Reloads the engine bundle and notifies observers to re-render.
     func reload() {
-        ready = false
         load()
         NotificationCenter.default.post(name: MarpEngine.didReloadNotification, object: nil)
     }
@@ -118,11 +109,15 @@ final class MarpEngine: NSObject, WKNavigationDelegate {
 
     // MARK: Calls
 
+    /// Runs `script` in the engine page once it has loaded.
+    private func call(_ script: String, _ arguments: [String: Any]) async throws -> Any? {
+        await ready.wait()
+        return try await webView.callAsyncJavaScript(script, arguments: arguments, contentWorld: .page)
+    }
+
     func render(_ source: String, extraThemes: [String] = []) async throws -> RenderResult {
-        await waitUntilReady()
-        let value = try await webView.callAsyncJavaScript(
-            "return EdiEngine.render(source, extraThemes)",
-            arguments: ["source": source, "extraThemes": extraThemes], contentWorld: .page)
+        let value = try await call("return EdiEngine.render(source, extraThemes)",
+                                   ["source": source, "extraThemes": extraThemes])
         guard let dict = value as? [String: Any],
               let slides = dict["slides"] as? [String],
               let css = dict["css"] as? String else { throw EngineError.badResponse }
@@ -135,18 +130,14 @@ final class MarpEngine: NSObject, WKNavigationDelegate {
     }
 
     func exportHTML(_ source: String, title: String, extraThemes: [String] = []) async throws -> String {
-        await waitUntilReady()
-        let value = try await webView.callAsyncJavaScript(
-            "return EdiEngine.exportHtml(source, title, extraThemes)",
-            arguments: ["source": source, "title": title, "extraThemes": extraThemes], contentWorld: .page)
+        let value = try await call("return EdiEngine.exportHtml(source, title, extraThemes)",
+                                   ["source": source, "title": title, "extraThemes": extraThemes])
         guard let html = value as? String else { throw EngineError.badResponse }
         return html
     }
 
     func themes(extraThemes: [String] = []) async throws -> [String] {
-        await waitUntilReady()
-        let value = try await webView.callAsyncJavaScript(
-            "return EdiEngine.themes(extraThemes)", arguments: ["extraThemes": extraThemes], contentWorld: .page)
+        let value = try await call("return EdiEngine.themes(extraThemes)", ["extraThemes": extraThemes])
         return (value as? [String]) ?? []
     }
 }

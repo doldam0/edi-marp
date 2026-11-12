@@ -91,18 +91,25 @@ final class DeckSession: ObservableObject {
     // MARK: Derived
 
     var slideCount: Int { deck.slideCount }
-    var activeSlideModel: Slide? { deck.slides.indices.contains(activeSlide) ? deck.slides[activeSlide] : nil }
+    var activeSlideModel: Slide? { deck.slides[safe: activeSlide] }
     var aspect: Double { render?.aspect ?? 16 / 9 }
     var title: String { fileURL.deletingPathExtension().lastPathComponent }
 
-    func svg(for index: Int) -> String? {
-        guard let render, render.slides.indices.contains(index) else { return nil }
-        return render.slides[index]
+    func svg(for index: Int) -> String? { render?.slides[safe: index] }
+    func notes(for index: Int) -> [String] { render?.notes[safe: index] ?? [] }
+
+    /// The slide grid instead of one slide, as a toggle.
+    var showsGrid: Bool {
+        get { previewMode == .grid }
+        set { previewMode = newValue ? .grid : .focus }
     }
 
-    func notes(for index: Int) -> [String] {
-        guard let render, render.notes.indices.contains(index) else { return [] }
-        return render.notes[index]
+    /// Whether the active slide has class `name`, as a toggle.
+    func classToggle(_ name: String) -> Binding<Bool> {
+        Binding(
+            get: { self.activeSlideModel?.classes.contains(name) ?? false },
+            set: { _ in self.toggleClass(name) }
+        )
     }
 
     // MARK: Text flow
@@ -178,7 +185,7 @@ final class DeckSession: ObservableObject {
     func saveNow(_ text: String? = nil) {
         let text = text ?? editor.text
         do {
-            try text.data(using: .utf8)?.write(to: fileURL, options: .atomic)
+            try fileURL.writeText(text)
             isDirty = false
         } catch {
             Diag.log("save failed: \(error)")

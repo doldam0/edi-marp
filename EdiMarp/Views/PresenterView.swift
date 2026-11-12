@@ -11,9 +11,11 @@ final class PresenterController: ObservableObject {
     @Published var index = 0
     @Published var showNotes = false
 
-    func start(_ session: DeckSession, at index: Int) {
+    /// Puts `session` on stage at slide `index` and opens the presenter window.
+    func present(_ session: DeckSession, at index: Int, using openWindow: OpenWindowAction) {
         self.session = session
         self.index = index
+        openWindow(id: Self.windowID)
     }
 
     var count: Int { session?.slideCount ?? 0 }

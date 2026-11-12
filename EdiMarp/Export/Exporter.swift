@@ -5,44 +5,22 @@ import UniformTypeIdentifiers
 @MainActor
 enum Exporter {
     static func exportHTML(_ session: DeckSession) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.html]
-        panel.nameFieldStringValue = session.title + ".html"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = chooseDestination(for: session, type: .html) else { return }
         let source = session.deck.source
         let title = session.title
         let themes = session.extraThemes
         let root = session.assetRoot
-        Task {
-            do {
-                var html = try await MarpEngine.shared.exportHTML(source, title: title, extraThemes: themes)
-                if let root { html = AssetRewriter.inlineDataURIs(html, root: root) }
-                try html.write(to: url, atomically: true, encoding: .utf8)
-            } catch {
-                presentError(error)
-            }
-        }
+        run { try await writeHTML(source, title: title, themes: themes, root: root, to: url) }
     }
 
     /// PDF goes through the marp CLI (headless Chrome) for a true vector PDF with
     /// the theme's gradients intact — WebKit's own PDF drawing cannot.
     static func exportPDF(_ session: DeckSession) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.pdf]
-        panel.nameFieldStringValue = session.title + ".pdf"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = chooseDestination(for: session, type: .pdf) else { return }
         let source = session.deck.source
         let deckURL = session.fileURL
         let root = session.assetRoot
-        Task {
-            do {
-                try await MarpCLI.exportPDF(source: source, deckURL: deckURL, themeRoot: root, output: url)
-            } catch {
-                presentError(error)
-            }
-        }
+        run { try await MarpCLI.exportPDF(source: source, deckURL: deckURL, themeRoot: root, output: url) }
     }
 
     static func printDeck(_ session: DeckSession) {
@@ -51,14 +29,38 @@ enum Exporter {
         let deckURL = session.fileURL
         let root = session.assetRoot
         let window = NSApp.keyWindow
+        run {
+            let temp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("edimarp-\(UUID().uuidString).pdf")
+            defer { try? FileManager.default.removeItem(at: temp) }
+            try await MarpCLI.exportPDF(source: source, deckURL: deckURL, themeRoot: root, output: temp)
+            guard let document = PDFDocument(url: temp) else { throw CocoaError(.fileReadUnknown) }
+            print(document, title: title, parent: window)
+        }
+    }
+
+    /// Renders a standalone HTML file, with images under `root` inlined so it
+    /// travels on its own. Shared by the Export menu and the headless export.
+    static func writeHTML(_ source: String, title: String, themes: [String], root: URL?, to url: URL) async throws {
+        var html = try await MarpEngine.shared.exportHTML(source, title: title, extraThemes: themes)
+        if let root { html = AssetRewriter.inlineDataURIs(html, root: root) }
+        try html.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    private static func chooseDestination(for session: DeckSession, type: UTType) -> URL? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [type]
+        panel.nameFieldStringValue = session.title + "." + (type.preferredFilenameExtension ?? "")
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+
+    /// Runs an export in the background, showing an alert if it fails.
+    private static func run(_ work: @escaping @MainActor () async throws -> Void) {
         Task {
             do {
-                let temp = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("edimarp-\(UUID().uuidString).pdf")
-                defer { try? FileManager.default.removeItem(at: temp) }
-                try await MarpCLI.exportPDF(source: source, deckURL: deckURL, themeRoot: root, output: temp)
-                guard let document = PDFDocument(url: temp) else { throw CocoaError(.fileReadUnknown) }
-                print(document, title: title, parent: window)
+                try await work()
             } catch {
                 presentError(error)
             }
@@ -100,10 +102,8 @@ enum HeadlessExport {
                 if output.pathExtension.lowercased() == "pdf" {
                     try await MarpCLI.exportPDF(source: source, deckURL: input, themeRoot: root, output: output)
                 } else {
-                    let title = input.deletingPathExtension().lastPathComponent
-                    var html = try await MarpEngine.shared.exportHTML(source, title: title, extraThemes: Workspace.themeCSS(in: root))
-                    html = AssetRewriter.inlineDataURIs(html, root: root)
-                    try html.write(to: output, atomically: true, encoding: .utf8)
+                    try await Exporter.writeHTML(source, title: input.deletingPathExtension().lastPathComponent,
+                                                 themes: Workspace.themeCSS(in: root), root: root, to: output)
                 }
                 FileHandle.standardError.write(Data("exported \(output.path)\n".utf8))
                 exit(0)

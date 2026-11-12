@@ -63,8 +63,7 @@ private struct WorkspaceRoot: View {
         .focusedSceneObject(workspace)
         .onAppear {
             DebugScript.run(workspace) {
-                PresenterController.shared.start(deck, at: 0)
-                openWindow(id: PresenterController.windowID)
+                PresenterController.shared.present(deck, at: 0, using: openWindow)
             }
         }
     }
@@ -221,7 +220,7 @@ enum WorkspaceActions {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let deck = url.appendingPathComponent("deck.md")
         if !FileManager.default.fileExists(atPath: deck.path) {
-            try? Templates.welcome.data(using: .utf8)?.write(to: deck, options: .atomic)
+            try? deck.writeText(Templates.welcome)
         }
         return try? WorkspaceRef.make(for: url)
     }

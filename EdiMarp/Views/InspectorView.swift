@@ -10,8 +10,8 @@ struct InspectorView: View {
         Form {
             if let slide = session.activeSlideModel {
                 Section("Slide \(slide.index + 1)") {
-                    Toggle("Lead", isOn: classBinding("lead", slide))
-                    Toggle("Invert", isOn: classBinding("invert", slide))
+                    Toggle("Lead", isOn: session.classToggle("lead"))
+                    Toggle("Invert", isOn: session.classToggle("invert"))
                     Toggle("Page numbers", isOn: paginateBinding(slide))
                     DirectiveColorRow(session: session, slide: slide, key: "backgroundColor", title: String(localized: "Background"), fallback: .white)
                     DirectiveColorRow(session: session, slide: slide, key: "color", title: String(localized: "Text color"), fallback: .black)
@@ -36,24 +36,7 @@ struct InspectorView: View {
             }
 
             Section("Deck") {
-                Picker("Theme", selection: Binding(
-                    get: { session.deck.theme },
-                    set: { session.setGlobalDirective("theme", $0) }
-                )) {
-                    Section("Built-in") {
-                        ForEach(ThemeCatalog.all) { theme in
-                            Text(theme.label).tag(theme.name)
-                        }
-                    }
-                    let workspaceThemes = session.workspaceThemeNames
-                    if !workspaceThemes.isEmpty {
-                        Section("Workspace") {
-                            ForEach(workspaceThemes, id: \.self) { name in
-                                Text(name).tag(name)
-                            }
-                        }
-                    }
-                }
+                ThemePicker(session: session)
                 Picker("Aspect ratio", selection: Binding(
                     get: { session.deck.globals["size"] ?? "16:9" },
                     set: { session.setGlobalDirective("size", $0 == "16:9" ? nil : $0) }
@@ -72,13 +55,6 @@ struct InspectorView: View {
         .formStyle(.grouped)
     }
 
-    private func classBinding(_ name: String, _ slide: Slide) -> Binding<Bool> {
-        Binding(
-            get: { slide.classes.contains(name) },
-            set: { _ in session.toggleClass(name) }
-        )
-    }
-
     private func paginateBinding(_ slide: Slide) -> Binding<Bool> {
         Binding(
             get: { slide.effective["paginate"] == "true" },
@@ -87,6 +63,32 @@ struct InspectorView: View {
                 session.setSlideDirective("paginate", on == deckDefault ? nil : (on ? "true" : "false"))
             }
         )
+    }
+}
+
+/// The deck's theme: the built-in ones, then the workspace's `/* @theme */` CSS.
+struct ThemePicker: View {
+    @ObservedObject var session: DeckSession
+
+    var body: some View {
+        Picker("Theme", selection: Binding(
+            get: { session.deck.theme },
+            set: { session.setGlobalDirective("theme", $0) }
+        )) {
+            Section("Built-in") {
+                ForEach(ThemeCatalog.all) { theme in
+                    Text(theme.label).tag(theme.name)
+                }
+            }
+            let workspaceThemes = session.workspaceThemeNames
+            if !workspaceThemes.isEmpty {
+                Section("Workspace") {
+                    ForEach(workspaceThemes, id: \.self) { name in
+                        Text(name).tag(name)
+                    }
+                }
+            }
+        }
     }
 }
 

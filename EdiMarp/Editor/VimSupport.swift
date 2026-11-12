@@ -137,15 +137,13 @@ struct VimControls: View {
                 Text("VIM")
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .frame(width: 32, height: 18)
-                    .background(vimMode ? Color.accentColor.opacity(0.18) : .clear,
-                                in: RoundedRectangle(cornerRadius: 5))
+                    .headerToggle(active: vimMode)
                     .overlay {
                         RoundedRectangle(cornerRadius: 5)
                             .strokeBorder(vimMode ? Color.clear : Color.secondary.opacity(0.35), lineWidth: 1)
                     }
             }
             .buttonStyle(.plain)
-            .foregroundStyle(vimMode ? Color.accentColor : .secondary)
             .help(vimMode ? Text("Turn off Vim mode (⌥⌘V)") : Text("Turn on Vim mode (⌥⌘V)"))
         }
         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))

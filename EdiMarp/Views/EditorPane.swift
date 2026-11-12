@@ -47,11 +47,9 @@ struct EditorPane: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .frame(width: 24, height: 20)
-                .background(active ? Color.accentColor.opacity(0.18) : .clear,
-                            in: RoundedRectangle(cornerRadius: 5))
+                .headerToggle(active: active)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(active ? Color.accentColor : .secondary)
         .help(help)
     }
 
@@ -100,5 +98,13 @@ private struct ThemePromptView: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension View {
+    /// The editor header's toggle look: tinted with the accent color when on.
+    func headerToggle(active: Bool) -> some View {
+        background(active ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .foregroundStyle(active ? Color.accentColor : .secondary)
     }
 }

@@ -16,13 +16,10 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
         var rel = (url.path.removingPercentEncoding ?? url.path)
         while rel.hasPrefix("/") { rel.removeFirst() }
         let fileURL = root.appendingPathComponent(rel).standardizedFileURL
-        let rootPath = root.standardizedFileURL.path
-        guard fileURL.path == rootPath || fileURL.path.hasPrefix(rootPath + "/"),
-              let data = try? Data(contentsOf: fileURL) else {
+        guard fileURL.isInside(root), let data = try? Data(contentsOf: fileURL) else {
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }
-        let mime = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        let response = URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: nil)
+        let response = URLResponse(url: url, mimeType: fileURL.mimeType, expectedContentLength: data.count, textEncodingName: nil)
         task.didReceive(response)
         task.didReceive(data)
         task.didFinish()
@@ -53,8 +50,7 @@ enum AssetRewriter {
             let decoded = path.removingPercentEncoding ?? path
             let fileURL = root.appendingPathComponent(decoded)
             guard let data = try? Data(contentsOf: fileURL) else { return nil }
-            let mime = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            return "=\(quote)data:\(mime);base64,\(data.base64EncodedString())\(quote)"
+            return "=\(quote)data:\(fileURL.mimeType);base64,\(data.base64EncodedString())\(quote)"
         }
     }
 
@@ -75,5 +71,11 @@ enum AssetRewriter {
             result.replaceCharacters(in: tailRange, with: repl)
         }
         return result as String
+    }
+}
+
+private extension URL {
+    var mimeType: String {
+        UTType(filenameExtension: pathExtension)?.preferredMIMEType ?? "application/octet-stream"
     }
 }

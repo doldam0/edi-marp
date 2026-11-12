@@ -41,32 +41,16 @@ struct DeckToolbar: ToolbarContent {
             .help("Editor · Split · Preview (⌘1 · ⌘2 · ⌘3)")
 
             Toggle(isOn: Binding(
-                get: { deck.previewMode == .grid },
-                set: { deck.previewMode = $0 ? .grid : .focus }
+                get: { deck.showsGrid },
+                set: { deck.showsGrid = $0 }
             )) {
                 Label("Grid", systemImage: "square.grid.2x2")
             }
             .help("Slide Grid (⌥⌘G)")
 
             Menu {
-                Picker("Theme", selection: Binding(
-                    get: { deck.deck.theme },
-                    set: { deck.setGlobalDirective("theme", $0) }
-                )) {
-                    Section("Built-in") {
-                        ForEach(ThemeCatalog.all) { theme in
-                            Text(theme.label).tag(theme.name)
-                        }
-                    }
-                    if !workspace.themeFiles.isEmpty {
-                        Section("Workspace") {
-                            ForEach(workspace.themeFiles) { file in
-                                Text(file.name).tag(file.name)
-                            }
-                        }
-                    }
-                }
-                .pickerStyle(.inline)
+                ThemePicker(session: deck)
+                    .pickerStyle(.inline)
             } label: {
                 Label("Theme", systemImage: "paintpalette")
             }
@@ -75,8 +59,7 @@ struct DeckToolbar: ToolbarContent {
 
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
-                PresenterController.shared.start(deck, at: deck.activeSlide)
-                openWindow(id: PresenterController.windowID)
+                PresenterController.shared.present(deck, at: deck.activeSlide, using: openWindow)
             } label: {
                 Label("Present", systemImage: "play.fill")
             }

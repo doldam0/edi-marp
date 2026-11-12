@@ -67,9 +67,9 @@ struct DeckCommands: Commands {
                 Button("Next Slide") { deck?.nextSlide() }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 Divider()
-                Toggle("Lead", isOn: classBinding("lead"))
+                Toggle("Lead", isOn: deck?.classToggle("lead") ?? .constant(false))
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                Toggle("Invert", isOn: classBinding("invert"))
+                Toggle("Invert", isOn: deck?.classToggle("invert") ?? .constant(false))
                     .keyboardShortcut("i", modifiers: [.command, .shift])
             }
             .disabled(deck == nil)
@@ -125,10 +125,7 @@ struct DeckCommands: Commands {
             Toggle("Vim Mode", isOn: $vimMode)
                 .keyboardShortcut("v", modifiers: [.command, .option])
             Button("Sidebar: Slides / Files") {
-                if let ws = workspace {
-                    ws.sidebarMode = ws.sidebarMode == .slides ? .files : .slides
-                    UserDefaults.standard.set(ws.sidebarMode.rawValue, forKey: Pref.sidebarMode)
-                }
+                if let ws = workspace { ws.showSidebar(ws.sidebarMode == .slides ? .files : .slides) }
             }
             .keyboardShortcut("0", modifiers: .command)
             Divider()
@@ -144,8 +141,8 @@ struct DeckCommands: Commands {
             .disabled(deck == nil)
             Divider()
             Toggle("Slide Grid", isOn: Binding(
-                get: { deck?.previewMode == .grid },
-                set: { deck?.previewMode = $0 ? .grid : .focus }
+                get: { deck?.showsGrid ?? false },
+                set: { deck?.showsGrid = $0 }
             ))
             .keyboardShortcut("g", modifiers: [.command, .option])
             .disabled(deck == nil)
@@ -173,14 +170,7 @@ struct DeckCommands: Commands {
 
     private func present(from index: Int) {
         guard let deck else { return }
-        PresenterController.shared.start(deck, at: index)
-        openWindow(id: PresenterController.windowID)
+        PresenterController.shared.present(deck, at: index, using: openWindow)
     }
 
-    private func classBinding(_ name: String) -> Binding<Bool> {
-        Binding(
-            get: { deck?.activeSlideModel?.classes.contains(name) ?? false },
-            set: { _ in deck?.toggleClass(name) }
-        )
-    }
 }
