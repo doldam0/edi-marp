@@ -4,6 +4,7 @@ import SwiftUI
 struct DeckCommands: Commands {
     @FocusedObject private var workspace: Workspace?
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(Pref.vimMode) private var vimMode = false
 
     private var deck: DeckSession? { workspace?.deck }
 
@@ -122,6 +123,8 @@ struct DeckCommands: Commands {
             Button("테마 CSS 편집") { workspace?.showThemeFile() }
                 .keyboardShortcut("2", modifiers: [.command, .option])
             Button("사이드바: 슬라이드 / 파일") {
+            Toggle("Vim Mode", isOn: $vimMode)
+                .keyboardShortcut("v", modifiers: [.command, .option])
                 if let ws = workspace {
                     ws.sidebarMode = ws.sidebarMode == .slides ? .files : .slides
                     UserDefaults.standard.set(ws.sidebarMode.rawValue, forKey: Pref.sidebarMode)

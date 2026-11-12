@@ -9,6 +9,7 @@ struct EditorView: NSViewRepresentable {
     @AppStorage(Pref.editorFontName) private var fontName = ""
     @AppStorage(Pref.showGutter) private var showGutter = true
     @AppStorage(Pref.spellCheck) private var spellCheck = true
+    @AppStorage(Pref.vimMode) private var vimMode = false
 
     func makeNSView(context: Context) -> NSScrollView {
         controller.scrollView
@@ -19,5 +20,6 @@ struct EditorView: NSViewRepresentable {
         if controller.fontName != fontName { controller.fontName = fontName }
         if controller.showGutter != showGutter { controller.showGutter = showGutter }
         if controller.spellCheck != spellCheck { controller.spellCheck = spellCheck }
+        if controller.vimEnabled != vimMode { controller.vimEnabled = vimMode }
     }
 }

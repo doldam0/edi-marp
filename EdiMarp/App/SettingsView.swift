@@ -52,6 +52,7 @@ private struct EditorSettings: View {
     @AppStorage(Pref.editorFontName) private var fontName = ""
     @AppStorage(Pref.showGutter) private var showGutter = true
     @AppStorage(Pref.spellCheck) private var spellCheck = true
+    @AppStorage(Pref.vimMode) private var vimMode = false
 
     private var currentFont: NSFont {
         (fontName.isEmpty ? nil : NSFont(name: fontName, size: fontSize))
@@ -93,6 +94,7 @@ private struct EditorSettings: View {
             Section("표시") {
                 Toggle("줄 번호와 슬라이드 배지", isOn: $showGutter)
                 Toggle("맞춤법 검사", isOn: $spellCheck)
+                Toggle("Vim Mode", isOn: $vimMode)
             }
         }
         .formStyle(.grouped)

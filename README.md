@@ -135,12 +135,32 @@ Things worth calling out:
 | `⌃ ⌘ I` | Add image(s) to the deck |
 | `⌘ /` | Toggle comment (selection or current line) |
 | `⌘ B` · `⌘ I` | Bold · italic (selection, or the line minus its list / heading marker) |
+| `⌥ ⌘ V` | Toggle Vim mode |
 | `⌘ O` · `⌘ ⇧ N` | Open / new workspace |
 | `⌘ S` · `⌘ ⇧ E` · `⌘ P` | Save · Export HTML · Print |
 | `⌃ ⌘ R` | Reload engine |
 
 In the presenter window: arrows / space / `j` `k` `h` `l` to move, `N` for speaker
 notes with a next-slide preview, `Esc` to exit.
+
+## Vim mode
+
+Turn it on with the **VIM** button in the editor header, `⌥⌘V`, or Settings → Editor.
+The header shows the mode (`NORMAL` / `INSERT` / `VISUAL` / `V-LINE`) and any
+half-typed command. The engine (`Packages/EdiCore/.../Vim.swift`) resolves each key
+against the text into ordinary edits, so Vim commands share the one undo stack with
+typing and GUI actions.
+
+- **Motions** — `h j k l` `w b e W B E ge` `0 ^ $ _ + -` `gg G` `{ }` `%`
+  `f F t T ; ,` `/ ? n N * #` `⌃D ⌃U ⌃F ⌃B`, all with counts.
+- **Operators** — `d c y > < gu gU g~` with any motion, doubled for whole lines, and the
+  text objects `iw aw iW aW`, `i" a" i' a'`, ``i` a` ``, `i( a( ib`, `i[ a[`, `i{ a{ iB`, `i< a<`.
+- **Commands** — `x X s S D C Y p P J r ~ u ⌃R .` and `i a I A o O`.
+- **Visual** — `v` / `V`, then a motion or text object and `d c y > < u U ~ J p o`.
+- **Command line** — `:N` jumps to line N, `:w` saves.
+
+Yanks and deletes go to the system clipboard, so `yy` then `⌘V` works in other apps.
+With the Korean input source active, command keys still work (`ㅓ` is read as `j`).
 
 ## Themes
 

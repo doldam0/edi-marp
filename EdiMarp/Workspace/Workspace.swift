@@ -58,6 +58,7 @@ final class Workspace: ObservableObject {
         deck = DeckSession(fileURL: deckURL, text: text, extraThemes: themeCSS)
         deck.assetRoot = root
         editors[deckURL] = deck.editor
+        deck.editor.onSave = { [weak self] in self?.saveAll() }
         RecentWorkspaces.add(ref)
     }
 
@@ -98,6 +99,7 @@ final class Workspace: ObservableObject {
             : (ext == "md" || ext == "markdown" ? .markdown : .plain)
         let editor = EditorController(text: text, language: lang)
         editor.onTextChange = { [weak self] text in self?.fileEdited(url, text, isCSS: ext == "css") }
+        editor.onSave = { [weak self] in self?.saveAll() }
         editors[url] = editor
     }
 
@@ -111,6 +113,7 @@ final class Workspace: ObservableObject {
         deckURL = url
         currentFileURL = url
         editors[url] = newDeck.editor
+        newDeck.editor.onSave = { [weak self] in self?.saveAll() }
     }
 
     private func fileEdited(_ url: URL, _ text: String, isCSS: Bool) {

@@ -16,8 +16,9 @@ enum DebugScript {
         Task { await script(workspace) }
     }
 
-    /// `EDIMARP_DEBUG_POSE=grid,files,preview,editor,noinspector,slide=N,presenter,notes`
+    /// `EDIMARP_DEBUG_POSE=grid,files,preview,editor,noinspector,slide=N,presenter,notes,settings`
     /// puts the window into a given state once it has settled, for screenshots.
+    /// `vimon`, `vimoff` and `keys=<keys>` (e.g. `keys=gg3jciwfoo<esc>`) drive Vim mode.
     private static var posed = false
     private static func pose(_ workspace: Workspace, present: @escaping () -> Void) {
         guard let spec = ProcessInfo.processInfo.environment["EDIMARP_DEBUG_POSE"], !posed else { return }
@@ -36,12 +37,52 @@ enum DebugScript {
                 case "presenter": present()
                 case "notes": PresenterController.shared.showNotes = true
                 case let x where x.hasPrefix("slide="): s.selectSlide(Int(x.dropFirst(6)) ?? 0)
+                case "settings":
+                    // The app menu's Settings… item (its first item with ⌘,).
+                    if let menu = NSApp.mainMenu?.items.first?.submenu,
+                       let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) {
+                        menu.performActionForItem(at: index)
+                    }
+                case "vimoff": workspace.currentEditor?.vimEnabled = false
+                case "vimon": workspace.currentEditor?.vimEnabled = true
+                case let x where x.hasPrefix("keys="): typeKeys(String(x.dropFirst(5)), into: workspace.currentEditor)
                 default: Diag.log("POSE unknown step \(step)")
                 }
                 try? await Task.sleep(for: .milliseconds(400))
             }
             Diag.log("POSE done: \(spec)")
         }
+    }
+
+    /// Feeds keys through the editor's real `keyDown` path, for checking Vim
+    /// mode. `<esc>` `<cr>` `<bs>` and `<c-x>` name special keys.
+    private static func typeKeys(_ spec: String, into editor: EditorController?) {
+        guard let editor, let window = editor.textView.window else { return }
+        window.makeFirstResponder(editor.textView)
+        var rest = Substring(spec)
+        while let c = rest.first {
+            var chars = String(c), code: UInt16 = 0, flags: NSEvent.ModifierFlags = []
+            if c == "<", let close = rest.firstIndex(of: ">") {
+                let name = rest[rest.index(after: rest.startIndex)..<close]
+                rest = rest[rest.index(after: close)...]
+                switch name {
+                case "esc": chars = "\u{1b}"; code = 53
+                case "cr": chars = "\r"; code = 36
+                case "bs": chars = "\u{7f}"; code = 51
+                case let n where n.hasPrefix("c-"): chars = String(n.dropFirst(2)); flags = .control
+                default: continue
+                }
+            } else {
+                rest = rest.dropFirst()
+                if c.isUppercase { flags = .shift }
+            }
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, characters: chars,
+                                            charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
+                editor.textView.keyDown(with: event)
+            }
+        }
+        Diag.log("KEYS \(spec) mode=\(editor.vim.mode) caret=\(editor.caretOffset)")
     }
 
     private static func check(_ name: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {

@@ -23,6 +23,7 @@
 		4DD771CC951D7C69821208F7 /* DebugScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502EDCC42ED146FB878C4446 /* DebugScript.swift */; };
 		4FFB024EEF18755AD4452358 /* PresenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084BCCB3745C9A090F285E30 /* PresenterView.swift */; };
 		54D180347E0B7B3D5C13B852 /* StatusBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E7344501AB120465E9A5016 /* StatusBar.swift */; };
+		6336E7FF5A4BFAFCD50698E9 /* VimSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8D098F71EE649A7B3A63227 /* VimSupport.swift */; };
 		6ACFCAA8F42FAD935A59B6A5 /* FileNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BA986E8FC24CAF927E51D4 /* FileNode.swift */; };
 		6BE7F1A895B0EA31884E8A80 /* WebKitShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78EC572608EF17AB8167C63 /* WebKitShared.swift */; };
 		6FCD7C0CB2A096A45705C243 /* Exporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2120132590E883FD0995D502 /* Exporter.swift */; };
@@ -93,6 +94,7 @@
 		DC20842DD5BF7F1152C31046 /* MarkdownHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownHighlighter.swift; sourceTree = "<group>"; };
 		EECEAE504C2BB803A08D27BE /* ThemeCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeCatalog.swift; sourceTree = "<group>"; };
 		F5DA7E4EDBA50E14F2C4E214 /* MarpCLI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarpCLI.swift; sourceTree = "<group>"; };
+		F8D098F71EE649A7B3A63227 /* VimSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VimSupport.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,6 +182,7 @@
 				415EF2B570C708370BC020C5 /* EditorView.swift */,
 				2BD8989B9889C0A9F2BB2AC7 /* GutterView.swift */,
 				DC20842DD5BF7F1152C31046 /* MarkdownHighlighter.swift */,
+				F8D098F71EE649A7B3A63227 /* VimSupport.swift */,
 			);
 			path = Editor;
 			sourceTree = "<group>";
@@ -370,6 +373,7 @@
 				233A3AE2B30970DFB2532507 /* Snippets.swift in Sources */,
 				54D180347E0B7B3D5C13B852 /* StatusBar.swift in Sources */,
 				14B7D74BDF304795DA69FA1F /* ThemeCatalog.swift in Sources */,
+				6336E7FF5A4BFAFCD50698E9 /* VimSupport.swift in Sources */,
 				6BE7F1A895B0EA31884E8A80 /* WebKitShared.swift in Sources */,
 				2BE7E4F28445F9B33EE1DAFB /* Workspace.swift in Sources */,
 				D89366F498438B751F54F9BE /* WorkspaceRef.swift in Sources */,

@@ -6,13 +6,15 @@ import EdiCore
 @MainActor
 final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     let scrollView: NSScrollView
-    let textView: NSTextView
+    let textView: EditorTextView
     let gutter: GutterView
 
     enum Language { case markdown, css, plain }
 
     var onTextChange: ((String) -> Void)?
     var onSelectionChange: ((Int) -> Void)?
+    /// `:w` in Vim mode.
+    var onSave: (() -> Void)?
     /// A private undo stack per editor, so each open file undoes on its own.
     let ownUndoManager = UndoManager()
     let language: Language
@@ -42,6 +44,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         didSet { textView.isContinuousSpellCheckingEnabled = spellCheck }
     }
 
+    /// Vim mode: keys go through `vim` first; the text stays the only state.
+    var vimEnabled: Bool {
+        didSet { if vimEnabled != oldValue { vimToggled() } }
+    }
+
+    let vim = VimEngine()
+    let vimStatus = VimStatus()
+    private let blockCursor = BlockCursorView()
+    private var applyingVim = false
+    private var frameObserver: NSObjectProtocol?
+
     private let highlighter: SyntaxHighlighter
     private var highlighting = false
     private var boundsObserver: NSObjectProtocol?
@@ -53,6 +66,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         fontName = defaults.string(forKey: Pref.editorFontName) ?? ""
         showGutter = defaults.bool(forKey: Pref.showGutter)
         spellCheck = defaults.bool(forKey: Pref.spellCheck)
+        vimEnabled = defaults.bool(forKey: Pref.vimMode)
         let font = (fontName.isEmpty ? nil : NSFont(name: fontName, size: fontSize))
             ?? NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         switch language {
@@ -61,8 +75,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         case .plain: highlighter = PlainHighlighter(font: font)
         }
 
-        scrollView = NSTextView.scrollableTextView()
-        textView = scrollView.documentView as! NSTextView
+        scrollView = EditorTextView.scrollableTextView()
+        textView = scrollView.documentView as! EditorTextView
         gutter = GutterView(textView: textView, scrollView: scrollView)
         super.init()
         gutter.marpMode = (language == .markdown)
@@ -108,10 +122,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.gutter.needsDisplay = true }
         }
+
+        setUpVim()
     }
 
     deinit {
         if let boundsObserver { NotificationCenter.default.removeObserver(boundsObserver) }
+        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
     }
 
     // MARK: State
@@ -130,6 +147,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.font = font
         textView.typingAttributes = highlighter.baseAttributes
         rehighlight()
+        updateBlockCursor()
     }
 
     private func rehighlight() {
@@ -336,6 +354,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func textViewDidChangeSelection(_ notification: Notification) {
         onSelectionChange?(caretOffset)
+        guard vimEnabled else { return }
+        if !applyingVim {
+            vim.selectionChanged(to: textView.selectedRange(), in: textView.string)
+            refreshVim()
+        } else {
+            updateBlockCursor()
+        }
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? { ownUndoManager }
@@ -356,6 +381,130 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         highlighting = false
         gutter.needsDisplay = true
         onTextChange?(textStorage.string)
+        if vimEnabled {
+            // After layout catches up with the edit.
+            DispatchQueue.main.async { [weak self] in self?.updateBlockCursor() }
+        }
+    }
+
+    // MARK: Vim
+
+    private func setUpVim() {
+        textView.keyHandler = { [weak self] event in self?.handleVimKey(event) ?? false }
+        textView.onWindowChange = { [weak self] in
+            DispatchQueue.main.async { self?.updateBlockCursor() }
+        }
+        vim.readRegister = { VimClipboard.read() }
+        vim.writeRegister = { VimClipboard.write($0) }
+        vim.pageLines = { [weak self] in
+            MainActor.assumeIsolated { self?.visibleLineCount() ?? 40 }
+        }
+        textView.addSubview(blockCursor)
+        textView.postsFrameChangedNotifications = true
+        frameObserver = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: textView, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateBlockCursor() }
+        }
+        refreshVim()
+    }
+
+    private func vimToggled() {
+        vim.reset(to: .normal)
+        if vimEnabled, textView.selectedRange().length > 0 {
+            vim.selectionChanged(to: textView.selectedRange(), in: textView.string)
+        }
+        refreshVim()
+    }
+
+    private func handleVimKey(_ event: NSEvent) -> Bool {
+        guard vimEnabled, let key = VimKey(event: event) else { return false }
+        if vim.mode == .insert {
+            guard key == .escape || key == .ctrl("[") || key == .ctrl("c") else { return false }
+            // Commit an unfinished Hangul syllable before leaving insert mode.
+            if textView.hasMarkedText() { textView.unmarkText() }
+        }
+        let result = vim.handle(key, text: textView.string, selection: textView.selectedRange())
+        guard result.handled else { return false }
+        perform(result)
+        return true
+    }
+
+    private func perform(_ result: VimResult) {
+        applyingVim = true
+        defer {
+            applyingVim = false
+            refreshVim()
+        }
+        if !result.edits.isEmpty {
+            apply(result.edits, actionName: Bundle.main.localizedString(forKey: result.actionName, value: nil, table: nil))
+        }
+        if let selection = result.selection {
+            let length = (textView.string as NSString).length
+            let location = min(selection.location, length)
+            let range = NSRange(location: location, length: min(selection.length, length - location))
+            textView.setSelectedRange(range)
+            textView.scrollRangeToVisible(range)
+        }
+        var undid = false
+        for effect in result.effects {
+            switch effect {
+            case .undo, .redo:
+                textView.breakUndoCoalescing()
+                let manager = ownUndoManager
+                let can = effect == .undo ? manager.canUndo : manager.canRedo
+                guard can else { NSSound.beep(); break }
+                if effect == .undo { manager.undo() } else { manager.redo() }
+                undid = true
+            case .save:
+                onSave?()
+            case .beep:
+                NSSound.beep()
+            }
+        }
+        if undid {
+            // Undo restores a selection; normal mode wants a caret at its start.
+            let caret = vim.normalCursor(for: textView.selectedRange().location, in: textView.string)
+            textView.setSelectedRange(NSRange(location: caret, length: 0))
+            textView.scrollRangeToVisible(textView.selectedRange())
+        }
+    }
+
+    private func refreshVim() {
+        let mode = vimEnabled ? vim.mode : .insert
+        if vimStatus.enabled != vimEnabled { vimStatus.enabled = vimEnabled }
+        if vimStatus.mode != mode { vimStatus.mode = mode }
+        if vimStatus.pending != vim.pending { vimStatus.pending = vim.pending }
+        textView.insertionPointColor = vimEnabled && mode == .normal ? .clear : .controlAccentColor
+        updateBlockCursor()
+    }
+
+    /// Puts the block cursor over the character under the caret.
+    private func updateBlockCursor() {
+        guard vimEnabled, vim.mode == .normal, textView.selectedRange().length == 0,
+              let window = textView.window else {
+            blockCursor.isHidden = true
+            return
+        }
+        let text = textView.string as NSString
+        let offset = vim.normalCursor(for: textView.selectedRange().location, in: textView.string)
+        let range = offset < text.length && text.character(at: offset) != 10
+            ? text.rangeOfComposedCharacterSequence(at: offset)
+            : NSRange(location: offset, length: 0)
+        let screen = textView.firstRect(forCharacterRange: range, actualRange: nil)
+        guard screen != .zero else { blockCursor.isHidden = true; return }
+        var rect = textView.convert(window.convertFromScreen(screen), from: nil)
+        if rect.width < 2 {
+            let font = textView.font ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
+            rect.size.width = (" " as NSString).size(withAttributes: [.font: font]).width
+        }
+        blockCursor.frame = rect.integral
+        blockCursor.isHidden = false
+    }
+
+    private func visibleLineCount() -> Int {
+        let font = textView.font ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let lineHeight = max(1, font.ascender - font.descender + font.leading)
+        return max(1, Int(scrollView.contentView.bounds.height / lineHeight))
     }
 }
 

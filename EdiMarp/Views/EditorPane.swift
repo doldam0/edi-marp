@@ -34,6 +34,9 @@ struct EditorPane: View {
                 Circle().fill(Color.secondary).frame(width: 5, height: 5)
             }
             Spacer()
+            if let editor = workspace.currentEditor, !workspace.showThemePrompt {
+                VimControls(status: editor.vimStatus) { editor.focus() }
+            }
         }
         .padding(.horizontal, 10)
         .frame(height: 30)
