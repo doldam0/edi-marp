@@ -117,10 +117,7 @@ private struct EditorSettings: View {
     @AppStorage(Pref.spellCheck) private var spellCheck = true
     @AppStorage(Pref.vimMode) private var vimMode = false
 
-    private var currentFont: NSFont {
-        (fontName.isEmpty ? nil : NSFont(name: fontName, size: fontSize))
-            ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
-    }
+    private var currentFont: NSFont { EditorController.font(name: fontName, size: fontSize) }
 
     private var fontLabel: String {
         fontName.isEmpty ? String(localized: "System Monospaced") : (currentFont.displayName ?? fontName)

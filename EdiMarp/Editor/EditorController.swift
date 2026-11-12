@@ -67,12 +67,11 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         showGutter = defaults.bool(forKey: Pref.showGutter)
         spellCheck = defaults.bool(forKey: Pref.spellCheck)
         vimEnabled = defaults.bool(forKey: Pref.vimMode)
-        let font = (fontName.isEmpty ? nil : NSFont(name: fontName, size: fontSize))
-            ?? NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let font = Self.font(name: fontName, size: fontSize)
         switch language {
         case .markdown: highlighter = MarkdownHighlighter(font: font)
         case .css: highlighter = CSSHighlighter(font: font)
-        case .plain: highlighter = PlainHighlighter(font: font)
+        case .plain: highlighter = SyntaxHighlighter(font: font)
         }
 
         scrollView = EditorTextView.scrollableTextView()
@@ -136,13 +135,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     var text: String { textView.string }
     var caretOffset: Int { textView.selectedRange().location }
 
-    private func makeFont() -> NSFont {
-        if !fontName.isEmpty, let font = NSFont(name: fontName, size: fontSize) { return font }
-        return NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+    /// The editor font for the settings: `name`, or the system monospaced font
+    /// when it is empty or not installed.
+    static func font(name: String, size: CGFloat) -> NSFont {
+        if !name.isEmpty, let font = NSFont(name: name, size: size) { return font }
+        return .monospacedSystemFont(ofSize: size, weight: .regular)
     }
 
+    private var font: NSFont { textView.font ?? Self.font(name: fontName, size: fontSize) }
+
     private func applyFont() {
-        let font = makeFont()
+        let font = Self.font(name: fontName, size: fontSize)
         highlighter.update(font: font)
         textView.font = font
         textView.typingAttributes = highlighter.baseAttributes
@@ -229,7 +232,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func insertAtCaret(_ text: String, actionName: String) {
         apply([Edit(range: textView.selectedRange(), insert: text)], actionName: actionName)
-        textView.window?.makeFirstResponder(textView)
+        focus()
     }
 
     /// VSCode-style comment toggle for Marp's `<!-- -->` comments. With a
@@ -244,9 +247,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if hasSelection {
             range = selection
         } else {
-            var line = ns.lineRange(for: NSRange(location: selection.location, length: 0))
-            if line.length > 0, ns.character(at: line.location + line.length - 1) == 10 { line.length -= 1 }
-            range = line
+            range = Self.lineContent(at: selection.location, in: ns)
         }
 
         let text = ns.substring(with: range)
@@ -283,7 +284,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             textView.setSelectedRange(NSRange(location: range.location + length, length: 0))
         }
         textView.scrollRangeToVisible(textView.selectedRange())
-        textView.window?.makeFirstResponder(textView)
+        focus()
     }
 
     /// A line's leading structural marker: indentation then a list bullet
@@ -305,8 +306,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if hadSelection {
             range = selection
         } else {
-            var line = ns.lineRange(for: NSRange(location: selection.location, length: 0))
-            if line.length > 0, ns.character(at: line.location + line.length - 1) == 10 { line.length -= 1 }
+            let line = Self.lineContent(at: selection.location, in: ns)
             let lineText = ns.substring(with: line)
             let full = NSRange(location: 0, length: (lineText as NSString).length)
             let prefix = Self.listPrefix.firstMatch(in: lineText, range: full)
@@ -330,17 +330,30 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         } else {
             textView.setSelectedRange(NSRange(location: range.location, length: repLen))
         }
-        textView.window?.makeFirstResponder(textView)
+        focus()
     }
 
     private func isWhitespace(_ c: unichar) -> Bool { c == 32 || c == 9 }
 
+    /// The line holding `location`, without its newline.
+    private static func lineContent(at location: Int, in ns: NSString) -> NSRange {
+        var line = ns.lineRange(for: NSRange(location: location, length: 0))
+        if line.length > 0, ns.character(at: NSMaxRange(line) - 1) == 10 { line.length -= 1 }
+        return line
+    }
+
     func moveCaret(to offset: Int, focus: Bool) {
+        select(NSRange(location: offset, length: 0))
+        if focus { self.focus() }
+    }
+
+    /// Selects `range`, clamped to the text, and scrolls it into view.
+    private func select(_ range: NSRange) {
         let length = (textView.string as NSString).length
-        let range = NSRange(location: max(0, min(offset, length)), length: 0)
-        textView.setSelectedRange(range)
-        textView.scrollRangeToVisible(range)
-        if focus { textView.window?.makeFirstResponder(textView) }
+        let location = max(0, min(range.location, length))
+        let clamped = NSRange(location: location, length: min(range.length, length - location))
+        textView.setSelectedRange(clamped)
+        textView.scrollRangeToVisible(clamped)
     }
 
     /// The undo manager that actually receives this editor's edits.
@@ -419,7 +432,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private func handleVimKey(_ event: NSEvent) -> Bool {
         guard vimEnabled, let key = VimKey(event: event) else { return false }
         if vim.mode == .insert {
-            guard key == .escape || key == .ctrl("[") || key == .ctrl("c") else { return false }
+            guard key.isEscape else { return false }
             // Commit an unfinished Hangul syllable before leaving insert mode.
             if textView.hasMarkedText() { textView.unmarkText() }
         }
@@ -438,13 +451,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if !result.edits.isEmpty {
             apply(result.edits, actionName: Bundle.main.localizedString(forKey: result.actionName, value: nil, table: nil))
         }
-        if let selection = result.selection {
-            let length = (textView.string as NSString).length
-            let location = min(selection.location, length)
-            let range = NSRange(location: location, length: min(selection.length, length - location))
-            textView.setSelectedRange(range)
-            textView.scrollRangeToVisible(range)
-        }
+        if let selection = result.selection { select(selection) }
         var undid = false
         for effect in result.effects {
             switch effect {
@@ -463,9 +470,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         }
         if undid {
             // Undo restores a selection; normal mode wants a caret at its start.
-            let caret = vim.normalCursor(for: textView.selectedRange().location, in: textView.string)
-            textView.setSelectedRange(NSRange(location: caret, length: 0))
-            textView.scrollRangeToVisible(textView.selectedRange())
+            select(NSRange(location: vim.normalCursor(for: caretOffset, in: textView.string), length: 0))
         }
     }
 
@@ -494,7 +499,6 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard screen != .zero else { blockCursor.isHidden = true; return }
         var rect = textView.convert(window.convertFromScreen(screen), from: nil)
         if rect.width < 2 {
-            let font = textView.font ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
             rect.size.width = (" " as NSString).size(withAttributes: [.font: font]).width
         }
         blockCursor.frame = rect.integral
@@ -502,7 +506,6 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     }
 
     private func visibleLineCount() -> Int {
-        let font = textView.font ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
         let lineHeight = max(1, font.ascender - font.descender + font.leading)
         return max(1, Int(scrollView.contentView.bounds.height / lineHeight))
     }
