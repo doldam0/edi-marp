@@ -76,7 +76,8 @@ private final class Vim {
         var keys: [VimKey] = []
         var rest = Substring(input)
         let named: [String: VimKey] = ["<esc>": .escape, "<cr>": .enter, "<bs>": .backspace,
-                                       "<c-r>": .ctrl("r"), "<c-d>": .ctrl("d"), "<c-u>": .ctrl("u")]
+                                       "<c-r>": .ctrl("r"), "<c-d>": .ctrl("d"), "<c-u>": .ctrl("u"),
+                                       "<c-c>": .ctrl("c")]
         while let c = rest.first {
             if c == "<", let close = rest.firstIndex(of: ">"), let key = named[String(rest[...close])] {
                 keys.append(key)
@@ -297,6 +298,53 @@ private final class Vim {
 
     @Test func saveCommand() {
         #expect(Vim("|a").type(":w<cr>").saves == 1)
+    }
+
+    @Test func scrollKeepsColumn() {
+        let v = Vim("|0\n1\n2\n3\n4\n5")
+        v.engine.pageLines = { 4 }
+        #expect(v.type("<c-d>").marked == "0\n1\n|2\n3\n4\n5")
+        #expect(v.type("<c-u>").marked == "|0\n1\n2\n3\n4\n5")
+        let w = Vim("ab|c\nx\nabcdef")
+        w.engine.pageLines = { 2 }
+        #expect(w.type("<c-d>").marked == "abc\n|x\nabcdef")
+        #expect(w.type("<c-d>").marked == "abc\nx\nab|cdef")
+    }
+
+    @Test func lineNumbersClamp() {
+        #expect(Vim("|a\nb\nc").type("2gg").marked == "a\n|b\nc")
+        #expect(Vim("|a\nb\nc").type("9gg").marked == "a\nb\n|c")
+        #expect(Vim("a\nb\n|c").type("9G").marked == "a\nb\n|c")
+        #expect(Vim("a\n|b").type(":0<cr>").marked == "|a\nb")
+        #expect(Vim("|a\nb").type(":9<cr>").marked == "a\n|b")
+    }
+
+    @Test func visualObjectsAndLinePut() {
+        #expect(Vim("f(a|b)").type("vi(d").marked == "f(|)")
+        #expect(Vim("f|(ab)").type("di(").marked == "f(|)")
+        #expect(Vim("<a|b>").type("ci<x<esc>").marked == "<|x>")
+        #expect(Vim("a{b{|c}d}").type("di{").marked == "a{b{|}d}")
+        #expect(Vim("a{b|{c}d}").type("da{").marked == "a{b|d}")
+        #expect(Vim("|x\na\nb").type("ywjVp").marked == "x\n|x\nb")
+        #expect(Vim("|x\na\nb").type("yyjVp").marked == "x\n|x\nb")
+    }
+
+    @Test func registerContents() {
+        let yank = Vim("|a\nb").type("yj")
+        #expect(yank.engine.readRegister() == VimRegister(text: "a\nb\n", linewise: true))
+        let delete = Vim("a\n|b").type("dd")
+        #expect(delete.marked == "|a")
+        #expect(delete.engine.readRegister() == VimRegister(text: "b\n", linewise: true))
+        let change = Vim("|ab\nc").type("cc<esc>")
+        #expect(change.engine.readRegister() == VimRegister(text: "ab\n", linewise: true))
+        let word = Vim("|foo bar").type("yiw")
+        #expect(word.engine.readRegister() == VimRegister(text: "foo", linewise: false))
+    }
+
+    @Test func cmdlineCancels() {
+        let v = Vim("|abc").type(":12<c-c>")
+        #expect(v.engine.pending == "")
+        #expect(v.marked == "|abc")
     }
 
     @Test func mouseSelectionEntersVisual() {

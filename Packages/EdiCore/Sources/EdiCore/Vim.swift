@@ -7,6 +7,9 @@ public enum VimKey: Hashable, Sendable {
     case ctrl(Character)
     case escape, enter, backspace, tab
     case left, right, up, down
+
+    /// Esc, ⌃[ and ⌃C all leave insert mode and cancel a command.
+    public var isEscape: Bool { self == .escape || self == .ctrl("[") || self == .ctrl("c") }
 }
 
 /// Text in a register. `linewise` registers hold whole lines (ending in a
@@ -140,7 +143,7 @@ public final class VimEngine {
     // MARK: Insert mode
 
     private func handleInsert(_ key: VimKey, _ s: NSString, _ sel: NSRange) -> VimResult {
-        guard Self.isEscape(key) else { return .passThrough }
+        guard key.isEscape else { return .passThrough }
         let b = Buf(s)
         let caret = sel.location
         if let change = pendingChange, !replaying {
@@ -153,7 +156,7 @@ public final class VimEngine {
         pendingChange = nil
         mode = .normal
         let st = b.start(b.line(min(caret, b.n)))
-        return VimResult(selection: NSRange(location: caret > st ? b.prev(caret) : caret, length: 0))
+        return VimResult(selection: .caret(caret > st ? b.prev(caret) : caret))
     }
 
     private func enterInsert(at caret: Int, newLength: Int, keys: [VimKey]) {
@@ -168,7 +171,7 @@ public final class VimEngine {
     private func handleCmdline(_ key: VimKey, _ s: NSString, _ sel: NSRange) -> VimResult {
         guard var line = cmdline else { return .passThrough }
         switch key {
-        case .escape, .ctrl("["), .ctrl("c"):
+        case _ where key.isEscape:
             cmdline = nil
             return VimResult()
         case .backspace:
@@ -199,8 +202,7 @@ public final class VimEngine {
         }
         let cmd = body.trimmingCharacters(in: .whitespaces)
         if let n = Int(cmd) {
-            let l = min(max(n, 1), b.lineCount) - 1
-            return place(b.firstNonBlank(l), b)
+            return place(b.firstNonBlank(b.line(number: n)), b)
         }
         switch cmd {
         case "w", "wa", "x", "wq", "update": return VimResult(effects: [.save])
@@ -213,11 +215,11 @@ public final class VimEngine {
 
     private func handleCommand(_ key: VimKey, _ s: NSString, _ sel: NSRange) -> VimResult {
         let b = Buf(s)
-        if Self.isEscape(key) {
+        if key.isEscape {
             keys.removeAll()
             if mode != .normal {
                 mode = .normal
-                return VimResult(selection: NSRange(location: b.clampNormal(cursor), length: 0))
+                return VimResult(selection: .caret(b.clampNormal(cursor)))
             }
             return VimResult()
         }
@@ -336,15 +338,9 @@ public final class VimEngine {
                 return char(i + 1) == opChar ? .done(.opLines(op, total ?? 1)) : .invalid
             }
             if let c = char(i), c == "i" || c == "a" {
-                guard i + 1 < keys.count else { return .incomplete }
-                guard let obj = char(i + 1), Self.objectKeys.contains(obj) else { return .invalid }
-                return .done(.op(op, .object(inner: c == "i", obj), total))
+                return parseObject(i) { .op(op, .object(inner: $0, $1), total) }
             }
-            switch parseMotion(&i) {
-            case .incomplete: return .incomplete
-            case .invalid: return .invalid
-            case .ok(let m): return i == keys.count ? .done(.op(op, .motion(m), total)) : .invalid
-            }
+            return finishMotion(&i) { .op(op, .motion($0), total) }
         }
 
         let key = keys[i]
@@ -375,11 +371,7 @@ public final class VimEngine {
             default: break
             }
         }
-        switch parseMotion(&i) {
-        case .incomplete: return .incomplete
-        case .invalid: return .invalid
-        case .ok(let m): return i == keys.count ? .done(.move(m, count)) : .invalid
-        }
+        return finishMotion(&i) { .move($0, count) }
     }
 
     private func parseVisual(_ i: inout Int, _ count: Int?) -> Parse {
@@ -402,17 +394,28 @@ public final class VimEngine {
             case "v", "V": return .done(.simple(.visual(line: c == "V"), count))
             case "/", "?": return .done(.simple(.cmdline(c), count))
             case "i", "a":
-                guard i + 1 < keys.count else { return .incomplete }
-                guard let obj = char(i + 1), Self.objectKeys.contains(obj) else { return .invalid }
-                return .done(.visualObject(inner: c == "i", obj))
+                return parseObject(i) { .visualObject(inner: $0, $1) }
             default: break
             }
         }
+        return finishMotion(&i) { .move($0, count) }
+    }
+
+    /// A motion that must end the command, built into a command by `make`.
+    private func finishMotion(_ i: inout Int, _ make: (Motion) -> Command) -> Parse {
         switch parseMotion(&i) {
         case .incomplete: return .incomplete
         case .invalid: return .invalid
-        case .ok(let m): return i == keys.count ? .done(.move(m, count)) : .invalid
+        case .ok(let m): return i == keys.count ? .done(make(m)) : .invalid
         }
+    }
+
+    /// A text object at `i` (`i` or `a`, then the object key), built into a
+    /// command by `make(inner, key)`.
+    private func parseObject(_ i: Int, _ make: (Bool, Character) -> Command) -> Parse {
+        guard i + 1 < keys.count else { return .incomplete }
+        guard let obj = char(i + 1), Self.objectKeys.contains(obj) else { return .invalid }
+        return .done(make(char(i) == "i", obj))
     }
 
     private static let objectKeys: Set<Character> = ["w", "W", "\"", "'", "`", "(", ")", "b", "[", "]", "{", "}", "B", "<", ">"]
@@ -472,12 +475,17 @@ public final class VimEngine {
 
     // MARK: Execution
 
+    /// The caret in normal mode, or the selection's moving end in visual mode.
+    private func position(_ b: Buf, _ sel: NSRange) -> Int {
+        mode == .normal ? b.clampNormal(sel.location) : b.charStart(min(cursor, b.n))
+    }
+
     private func execute(_ cmd: Command, _ keys: [VimKey], _ b: Buf, _ sel: NSRange) -> VimResult {
-        let pos = mode == .normal ? b.clampNormal(sel.location) : b.charStart(min(cursor, b.n))
+        let pos = position(b, sel)
         if case .move = cmd {} else { goal = nil }
         switch cmd {
         case .move(let m, let count):
-            return moveTo(m, count: count, b, NSRange(location: pos, length: 0))
+            return moveTo(m, count: count, b, .caret(pos))
 
         case .op(let op, let target, let count):
             guard let span = span(for: target, op: op, count: count, pos, b) else { return .beep }
@@ -490,7 +498,7 @@ public final class VimEngine {
         case .visualOp(let op, let forceLines):
             let span: Span
             if mode == .visualLine || forceLines {
-                span = Span(lines: b.line(min(anchor, cursor)), b.line(max(anchor, cursor)), b)
+                span = visualLines(b)
             } else {
                 span = Span(range: visualRange(b), linewise: false)
             }
@@ -511,7 +519,7 @@ public final class VimEngine {
 
     /// Moves the caret (normal) or the selection's moving end (visual).
     private func moveTo(_ m: Motion, count: Int?, _ b: Buf, _ sel: NSRange) -> VimResult {
-        let pos = mode == .normal ? b.clampNormal(sel.location) : b.charStart(min(cursor, b.n))
+        let pos = position(b, sel)
         let keepGoal: Bool
         switch m {
         case .up, .down, .scroll: keepGoal = true
@@ -530,14 +538,16 @@ public final class VimEngine {
             cursor = b.clampNormal(offset)
             return VimResult(selection: visualRange(b))
         }
-        return VimResult(selection: NSRange(location: b.clampNormal(offset), length: 0))
+        return VimResult(selection: .caret(b.clampNormal(offset)))
+    }
+
+    /// The whole lines between the visual anchor and cursor.
+    private func visualLines(_ b: Buf) -> Span {
+        Span(lines: b.line(min(anchor, cursor)), b.line(max(anchor, cursor)), b)
     }
 
     private func visualRange(_ b: Buf) -> NSRange {
-        if mode == .visualLine {
-            let l0 = b.line(min(anchor, cursor)), l1 = b.line(max(anchor, cursor))
-            return NSRange(location: b.start(l0), length: b.endIncl(l1) - b.start(l0))
-        }
+        if mode == .visualLine { return visualLines(b).range }
         let lo = min(anchor, cursor, b.n), hi = min(max(anchor, cursor), b.n)
         return NSRange(location: lo, length: b.next(hi) - lo)
     }
@@ -593,47 +603,43 @@ public final class VimEngine {
         let s = b.s
         var range = span.range
         let record = { [self] in if !replaying && !fromVisual { lastChange = (keys, nil) } }
+        // What a yank, delete, or change puts in the register: whole lines end in a newline.
+        var text = s.substring(with: range)
+        if span.linewise && !text.hasSuffix("\n") { text += "\n" }
+        let register = VimRegister(text: text, linewise: span.linewise)
 
         switch op {
         case .yank:
-            var text = s.substring(with: range)
-            if span.linewise && !text.hasSuffix("\n") { text += "\n" }
-            writeRegister(VimRegister(text: text, linewise: span.linewise))
+            writeRegister(register)
             let caret: Int
             if fromVisual || !span.linewise {
                 caret = min(pos, range.location)
             } else {
                 caret = b.line(pos) == span.lines.lowerBound ? pos : b.firstNonBlank(span.lines.lowerBound)
             }
-            return VimResult(selection: NSRange(location: b.clampNormal(caret), length: 0))
+            return VimResult(selection: .caret(b.clampNormal(caret)))
 
         case .delete:
-            var text = s.substring(with: range)
-            if span.linewise {
-                if !text.hasSuffix("\n") { text += "\n" }
-                // Deleting the last line: take the newline before it instead.
-                if NSMaxRange(range) == b.n, range.location > 0, range.length == 0 || b.u[b.n - 1] != 10 {
-                    range = NSRange(location: range.location - 1, length: range.length + 1)
-                }
+            // Deleting the last line: take the newline before it instead.
+            if span.linewise, NSMaxRange(range) == b.n, range.location > 0, range.length == 0 || b.u[b.n - 1] != 10 {
+                range = NSRange(location: range.location - 1, length: range.length + 1)
             }
-            if range.length == 0 && !span.linewise { return VimResult(selection: NSRange(location: pos, length: 0)) }
-            writeRegister(VimRegister(text: text, linewise: span.linewise))
+            if range.length == 0 && !span.linewise { return VimResult(selection: .caret(pos)) }
+            writeRegister(register)
             let edit = Edit.delete(range)
-            let after = Buf(([edit].apply(to: s as String)) as NSString)
+            let after = b.applying([edit])
             var at = min(range.location, after.n)
             // Don't land on the phantom empty line after a trailing newline.
             if span.linewise, at == after.n, at > 0 { at = after.start(after.line(at - 1)) }
             let caret = span.linewise ? after.firstNonBlank(after.line(at)) : at
             record()
-            return VimResult(edits: [edit], selection: NSRange(location: after.clampNormal(caret), length: 0),
+            return VimResult(edits: [edit], selection: .caret(after.clampNormal(caret)),
                              actionName: "Delete")
 
         case .change:
-            var text = s.substring(with: range)
             let edit: Edit
             let caret: Int
             if span.linewise {
-                if !text.hasSuffix("\n") { text += "\n" }
                 let l0 = span.lines.lowerBound
                 let indentEnd = b.firstNonBlank(l0)
                 let indent = s.substring(with: NSRange(location: b.start(l0), length: indentEnd - b.start(l0)))
@@ -644,12 +650,12 @@ public final class VimEngine {
                 edit = Edit.delete(range)
                 caret = range.location
             }
-            if range.length > 0 { writeRegister(VimRegister(text: text, linewise: span.linewise)) }
+            if range.length > 0 { writeRegister(register) }
             let newLength = b.n - range.length + (edit.insert as NSString).length
             enterInsert(at: caret, newLength: newLength, keys: fromVisual ? [] : keys)
             if fromVisual { pendingChange = nil }
             return VimResult(edits: range.length > 0 || !edit.insert.isEmpty ? [edit] : [],
-                             selection: NSRange(location: caret, length: 0), actionName: "Change")
+                             selection: .caret(caret), actionName: "Change")
 
         case .indent, .outdent:
             let lines = span.linewise ? span.lines : b.line(range.location)...b.line(max(range.location, NSMaxRange(range) - 1))
@@ -668,14 +674,14 @@ public final class VimEngine {
                     if i > st { edits.append(.delete(NSRange(location: st, length: i - st))) }
                 }
             }
-            let after = Buf((edits.apply(to: s as String)) as NSString)
+            let after = b.applying(edits)
             record()
-            return VimResult(edits: edits, selection: NSRange(location: after.firstNonBlank(lines.lowerBound), length: 0),
+            return VimResult(edits: edits, selection: .caret(after.firstNonBlank(lines.lowerBound)),
                              actionName: op == .indent ? "Indent" : "Outdent")
 
         case .lower, .upper, .toggleCase:
             if span.linewise { range = NSRange(location: range.location, length: max(0, b.end(span.lines.upperBound) - range.location)) }
-            let text = s.substring(with: range)
+            let text = s.substring(with: range)  // without the trailing newline, unlike the register
             let changed: String
             switch op {
             case .lower: changed = text.lowercased()
@@ -684,8 +690,8 @@ public final class VimEngine {
             }
             record()
             let edits = changed == text ? [] : [Edit(range: range, insert: changed)]
-            let after = Buf((edits.apply(to: s as String)) as NSString)
-            return VimResult(edits: edits, selection: NSRange(location: after.clampNormal(range.location), length: 0),
+            let after = b.applying(edits)
+            return VimResult(edits: edits, selection: .caret(after.clampNormal(range.location)),
                              actionName: "Change Case")
         }
     }
@@ -722,13 +728,13 @@ public final class VimEngine {
             }
             let newLength = b.n + edits.reduce(0) { $0 + ($1.insert as NSString).length }
             enterInsert(at: caret, newLength: newLength, keys: keys)
-            return VimResult(edits: edits, selection: NSRange(location: caret, length: 0), actionName: "Insert Line")
+            return VimResult(edits: edits, selection: .caret(caret), actionName: "Insert Line")
 
         case .visual(let line):
             let target: Mode = line ? .visualLine : .visual
             if mode == target {
                 mode = .normal
-                return VimResult(selection: NSRange(location: b.clampNormal(cursor), length: 0))
+                return VimResult(selection: .caret(b.clampNormal(cursor)))
             }
             if mode == .normal { anchor = pos; cursor = pos }
             mode = target
@@ -749,7 +755,7 @@ public final class VimEngine {
             while hi < b.n, b.cls(hi, big: false) == 1 { hi += 1 }
             let word = s.substring(with: NSRange(location: lo, length: hi - lo))
             lastSearch = ("\\b" + NSRegularExpression.escapedPattern(for: word) + "\\b", false, forward)
-            return moveTo(.search(reverse: false), count: count, b, NSRange(location: lo, length: 0))
+            return moveTo(.search(reverse: false), count: count, b, .caret(lo))
 
         case .replace(let c):
             let e = b.end(b.line(pos))
@@ -761,13 +767,13 @@ public final class VimEngine {
             let range = NSRange(location: pos, length: end - pos)
             if c == "\n" {
                 record()
-                return VimResult(edits: [Edit(range: range, insert: "\n")], selection: NSRange(location: pos + 1, length: 0),
+                return VimResult(edits: [Edit(range: range, insert: "\n")], selection: .caret(pos + 1),
                                  actionName: "Replace")
             }
             let text = String(repeating: String(c), count: n)
             record()
             let last = pos + (text as NSString).length - (String(c) as NSString).length
-            return VimResult(edits: [Edit(range: range, insert: text)], selection: NSRange(location: last, length: 0),
+            return VimResult(edits: [Edit(range: range, insert: text)], selection: .caret(last),
                              actionName: "Replace")
 
         case .tildeCase:
@@ -779,10 +785,10 @@ public final class VimEngine {
             let text = s.substring(with: range)
             let changed = Self.toggled(text)
             record()
-            let after = Buf(([Edit(range: range, insert: changed)].apply(to: s as String)) as NSString)
+            let after = b.applying([Edit(range: range, insert: changed)])
             let caret = min(pos + (changed as NSString).length, after.end(after.line(pos)))
             return VimResult(edits: changed == text ? [] : [Edit(range: range, insert: changed)],
-                             selection: NSRange(location: after.clampNormal(caret), length: 0), actionName: "Change Case")
+                             selection: .caret(after.clampNormal(caret)), actionName: "Change Case")
 
         case .join:
             let fromNormal = mode == .normal
@@ -803,9 +809,9 @@ public final class VimEngine {
                 let e = cur.end(first)
                 var next = e + 1
                 let nextEnd = cur.end(first + 1)
-                while next < nextEnd, cur.u[next] == 32 || cur.u[next] == 9 { next += 1 }
+                while next < nextEnd, cur.isSpace(next) { next += 1 }
                 var trimmed = e
-                while trimmed > cur.start(first), cur.u[trimmed - 1] == 32 || cur.u[trimmed - 1] == 9 { trimmed -= 1 }
+                while trimmed > cur.start(first), cur.isSpace(trimmed - 1) { trimmed -= 1 }
                 let lineEmpty = trimmed == cur.start(first)
                 let joinsNothing = next == nextEnd
                 let startsWithParen = next < nextEnd && cur.u[next] == 41
@@ -817,22 +823,20 @@ public final class VimEngine {
             if fromNormal { record() }
             guard let edit = Self.diff(s, text) else { return VimResult() }
             let after = Buf(text)
-            return VimResult(edits: [edit], selection: NSRange(location: after.clampNormal(caret), length: 0), actionName: "Join Lines")
+            return VimResult(edits: [edit], selection: .caret(after.clampNormal(caret)), actionName: "Join Lines")
 
         case .put(let before):
             guard let reg = readRegister(), !reg.text.isEmpty else { return .beep }
             if mode != .normal {
-                let range = mode == .visualLine
-                    ? Span(lines: b.line(min(anchor, cursor)), b.line(max(anchor, cursor)), b).range
-                    : visualRange(b)
+                let range = visualRange(b)
                 let wasLines = mode == .visualLine
                 mode = .normal
                 var text = String(repeating: reg.text, count: n)
                 if reg.linewise && !wasLines { text = "\n" + text }
                 if !reg.linewise && wasLines { text += "\n" }
                 let edit = Edit(range: range, insert: text)
-                let after = Buf(([edit].apply(to: s as String)) as NSString)
-                return VimResult(edits: [edit], selection: NSRange(location: after.clampNormal(range.location), length: 0),
+                let after = b.applying([edit])
+                return VimResult(edits: [edit], selection: .caret(after.clampNormal(range.location)),
                                  actionName: "Paste")
             }
             record()
@@ -850,16 +854,16 @@ public final class VimEngine {
                     at = b.n; insert = "\n" + text.dropLast(); lineStart = at + 1
                 }
                 let edit = Edit(at: at, insert: insert)
-                let after = Buf(([edit].apply(to: s as String)) as NSString)
-                return VimResult(edits: [edit], selection: NSRange(location: after.firstNonBlank(after.line(lineStart)), length: 0),
+                let after = b.applying([edit])
+                return VimResult(edits: [edit], selection: .caret(after.firstNonBlank(after.line(lineStart))),
                                  actionName: "Paste")
             }
             let text = String(repeating: reg.text, count: n)
             let at = before || b.end(b.line(pos)) == b.start(b.line(pos)) ? pos : b.next(pos)
             let edit = Edit(at: at, insert: text)
-            let after = Buf(([edit].apply(to: s as String)) as NSString)
+            let after = b.applying([edit])
             let end = at + (text as NSString).length
-            return VimResult(edits: [edit], selection: NSRange(location: after.clampNormal(after.prev(end)), length: 0),
+            return VimResult(edits: [edit], selection: .caret(after.clampNormal(after.prev(end))),
                              actionName: "Paste")
         }
     }
@@ -876,7 +880,7 @@ public final class VimEngine {
         replaying = true
         defer { replaying = false }
         let text = NSMutableString(string: s)
-        var selection = NSRange(location: sel.location, length: 0)
+        var selection = NSRange.caret(sel.location)
         var effects: [VimEffect] = []
         for key in change.keys {
             let r = handle(key, text: text as String, selection: selection)
@@ -888,8 +892,8 @@ public final class VimEngine {
         }
         if mode == .insert {
             if let inserted = change.inserted {
-                text.replaceCharacters(in: NSRange(location: selection.location, length: 0), with: inserted)
-                selection = NSRange(location: selection.location + (inserted as NSString).length, length: 0)
+                text.replaceCharacters(in: .caret(selection.location), with: inserted)
+                selection = .caret(selection.location + (inserted as NSString).length)
             }
             if let next = handle(.escape, text: text as String, selection: selection).selection { selection = next }
         }
@@ -930,18 +934,12 @@ public final class VimEngine {
             var t = pos
             for _ in 0..<n where t < e { t = b.next(t) }
             return (t, .exclusive)
-        case .up, .down:
-            let tl = m.isDown ? min(l + n, last) : max(l - n, 0)
-            guard tl != l else { return nil }
-            let col = goal ?? b.column(pos)
-            goal = col
-            return (b.offset(line: tl, column: col), .linewise)
+        case .up:
+            return vertical(by: -n, pos, b)
+        case .down:
+            return vertical(by: n, pos, b)
         case .scroll(let lines, let forward):
-            let tl = forward ? min(l + lines * n, last) : max(l - lines * n, 0)
-            guard tl != l else { return nil }
-            let col = goal ?? b.column(pos)
-            goal = col
-            return (b.offset(line: tl, column: col), .linewise)
+            return vertical(by: forward ? lines * n : -lines * n, pos, b)
         case .lineStart:
             return (b.start(l), .exclusive)
         case .firstNonBlank:
@@ -957,11 +955,9 @@ public final class VimEngine {
             guard l - n >= 0 else { return nil }
             return (b.firstNonBlank(l - n), .linewise)
         case .lastLine:
-            let tl = count.map { min(max($0, 1), b.lineCount) - 1 } ?? last
-            return (b.firstNonBlank(tl), .linewise)
+            return (b.firstNonBlank(count.map(b.line(number:)) ?? last), .linewise)
         case .firstLine:
-            let tl = count.map { min(max($0, 1), b.lineCount) - 1 } ?? 0
-            return (b.firstNonBlank(tl), .linewise)
+            return (b.firstNonBlank(count.map(b.line(number:)) ?? 0), .linewise)
         case .word(let big):
             var t = pos
             for k in 0..<n {
@@ -1031,6 +1027,16 @@ public final class VimEngine {
             }
             return (t, .exclusive)
         }
+    }
+
+    /// `delta` lines up or down, keeping the goal column (`j k ⌃D ⌃F`).
+    private func vertical(by delta: Int, _ pos: Int, _ b: Buf) -> (Int, Kind)? {
+        let l = b.line(pos)
+        let target = min(max(l + delta, 0), b.lineCount - 1)
+        guard target != l else { return nil }
+        let col = goal ?? b.column(pos)
+        goal = col
+        return (b.offset(line: target, column: col), .linewise)
     }
 
     private func nextWordStart(_ start: Int, _ big: Bool, _ b: Buf) -> Int {
@@ -1113,18 +1119,8 @@ public final class VimEngine {
         var i = pos
         while i < e, Self.pairs[b.u[i]] == nil { i += 1 }
         guard i < e, case let (other, forward)? = Self.pairs[b.u[i]] else { return nil }
-        let me = b.u[i]
-        var depth = 0
-        var j = i
-        while true {
-            j += forward ? 1 : -1
-            guard j >= 0, j < b.n else { return nil }
-            if b.u[j] == me { depth += 1 }
-            if b.u[j] == other {
-                if depth == 0 { return j }
-                depth -= 1
-            }
-        }
+        let step = forward ? 1 : -1
+        return b.unmatched(other, nesting: b.u[i], from: i + step, step: step)
     }
 
     private func search(_ pattern: String, ignoreCase: Bool, forward: Bool, from pos: Int, _ b: Buf) -> Int? {
@@ -1152,7 +1148,7 @@ public final class VimEngine {
     private func wordObject(inner: Bool, big: Bool, _ pos: Int, _ b: Buf) -> NSRange? {
         let l = b.line(pos), st = b.start(l), e = b.end(l)
         guard pos < e else { return nil }
-        func isBlank(_ i: Int) -> Bool { b.u[i] == 32 || b.u[i] == 9 }
+        let isBlank = b.isSpace
         func run(from i: Int) -> (Int, Int) {
             let blank = isBlank(i)
             let c = b.cls(i, big: big)
@@ -1196,52 +1192,22 @@ public final class VimEngine {
 
     private func bracketObject(inner: Bool, open: unichar, close: unichar, _ pos: Int, _ b: Buf) -> NSRange? {
         guard b.n > 0 else { return nil }
-        var o: Int?
         let p = min(pos, b.n - 1)
-        if b.u[p] == open {
-            o = p
-        } else {
-            var depth = 0
-            var i = p - 1
-            while i >= 0 {
-                if b.u[i] == close { depth += 1 }
-                if b.u[i] == open {
-                    if depth == 0 { o = i; break }
-                    depth -= 1
-                }
-                i -= 1
-            }
-        }
-        guard let start = o else { return nil }
-        var depth = 0
-        var j = start + 1
-        var c: Int?
-        while j < b.n {
-            if b.u[j] == open { depth += 1 }
-            if b.u[j] == close {
-                if depth == 0 { c = j; break }
-                depth -= 1
-            }
-            j += 1
-        }
-        guard let end = c else { return nil }
+        guard let start = b.u[p] == open ? p : b.unmatched(open, nesting: close, from: p - 1, step: -1),
+              let end = b.unmatched(close, nesting: open, from: start + 1, step: 1) else { return nil }
         if !inner { return NSRange(location: start, length: end - start + 1) }
         var lo = start + 1, hi = end
         // A block whose brackets sit on their own lines: just the lines inside.
         if lo < hi, b.u[lo] == 10 {
             lo += 1
             var k = hi
-            while k > lo, b.u[k - 1] == 32 || b.u[k - 1] == 9 { k -= 1 }
+            while k > lo, b.isSpace(k - 1) { k -= 1 }
             if k > lo, b.u[k - 1] == 10 { hi = k - 1 }
         }
         return NSRange(location: lo, length: max(0, hi - lo))
     }
 
     // MARK: Helpers
-
-    private static func isEscape(_ key: VimKey) -> Bool {
-        key == .escape || key == .ctrl("[") || key == .ctrl("c")
-    }
 
     private static func toggled(_ text: String) -> String {
         String(text.map { c -> String in
@@ -1266,11 +1232,9 @@ public final class VimEngine {
     }
 }
 
-private extension VimEngine.Motion {
-    var isDown: Bool {
-        if case .down = self { return true }
-        return false
-    }
+private extension NSRange {
+    /// An empty range at `offset`: a caret, or an insertion point.
+    static func caret(_ offset: Int) -> NSRange { NSRange(location: offset, length: 0) }
 }
 
 /// A snapshot of the text with its line starts, for O(log n) line lookups.
@@ -1292,6 +1256,17 @@ struct Buf {
     }
 
     var lineCount: Int { starts.count }
+
+    /// The text after `edits`.
+    func applying(_ edits: [Edit]) -> Buf {
+        Buf(edits.apply(to: s as String) as NSString)
+    }
+
+    /// The line index for a 1-based line number, clamped to the text (`:N`, `NG`).
+    func line(number: Int) -> Int { min(max(number, 1), lineCount) - 1 }
+
+    /// A space or a tab.
+    func isSpace(_ i: Int) -> Bool { u[i] == 32 || u[i] == 9 }
 
     func line(_ i: Int) -> Int {
         var lo = 0, hi = starts.count - 1
@@ -1316,7 +1291,7 @@ struct Buf {
     func firstNonBlank(_ l: Int) -> Int {
         var i = start(l)
         let e = end(l)
-        while i < e, u[i] == 32 || u[i] == 9 { i += 1 }
+        while i < e, isSpace(i) { i += 1 }
         return i
     }
 
@@ -1343,6 +1318,22 @@ struct Buf {
         var c = 0
         while c < col, j < e { j = next(j); c += 1 }
         return j
+    }
+
+    /// The first `target` from `i` in steps of `step` that isn't paired with a
+    /// `nesting` character passed on the way: the bracket matching one.
+    func unmatched(_ target: unichar, nesting: unichar, from i: Int, step: Int) -> Int? {
+        var depth = 0
+        var j = i
+        while j >= 0, j < n {
+            if u[j] == nesting { depth += 1 }
+            if u[j] == target {
+                if depth == 0 { return j }
+                depth -= 1
+            }
+            j += step
+        }
+        return nil
     }
 
     /// 0 blank, 1 word character, 2 punctuation. `big` (WORD) has no punctuation class.
