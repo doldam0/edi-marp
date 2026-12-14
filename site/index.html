@@ -317,13 +317,13 @@
       <h1><span class="md" aria-hidden="true">#</span>마크다운으로 쓰고,<br>슬라이드로 본다.</h1>
       <p class="lead">edi · marp는 Marp 슬라이드 덱을 위한 macOS 편집기입니다. 왼쪽에 쓰는 글이 그대로 오른쪽 슬라이드가 됩니다.</p>
       <div class="get">
-        <a class="dl" id="download" href="https://github.com/doldam0/edi-marp/releases/latest/download/EdiMarp.dmg">
+        <a class="dl" id="download" href="https://github.com/doldam0/edi-marp/releases/download/v0.2.0/EdiMarp.dmg">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.25 1.84-3.33 1.92-3.38-1.05-1.53-2.68-1.74-3.26-1.76-1.39-.14-2.71.82-3.42.82-.7 0-1.79-.8-2.94-.78-1.51.02-2.91.88-3.69 2.24-1.57 2.73-.4 6.77 1.13 8.98.75 1.08 1.64 2.3 2.81 2.25 1.13-.05 1.55-.73 2.92-.73 1.36 0 1.75.73 2.94.71 1.21-.02 1.98-1.1 2.72-2.19.86-1.25 1.21-2.47 1.23-2.53-.03-.01-2.35-.9-2.36-3.63zM14.12 5.98c.62-.76 1.04-1.8.93-2.85-.9.04-1.99.6-2.63 1.35-.58.66-1.08 1.73-.95 2.75 1 .08 2.03-.51 2.65-1.25z"/></svg>
           macOS용 다운로드 <span class="ext">.dmg</span>
         </a>
         <span class="soon" aria-disabled="true">Windows 버전 준비 중</span>
       </div>
-      <p class="meta"><span id="ver">최신 버전</span> · macOS 26 이상 · Apple Silicon / Intel · 한국어 · English · 日本語 · MIT</p>
+      <p class="meta"><span id="ver">v0.2.0</span> · macOS 26 이상 · Apple Silicon / Intel · 한국어 · English · 日本語 · MIT</p>
       <p class="win-note">Windows 버전은 아직 없어요. 나오면 <a href="https://github.com/doldam0/edi-marp/releases">GitHub 릴리스</a>에 가장 먼저 올라옵니다.</p>
 
       <figure class="demo">
@@ -384,9 +384,9 @@ paginate: true
       <p class="intro">덱은 언제나 평범한 마크다운 파일입니다. 앱에서 무엇을 누르든 결과는 텍스트 편집으로 남아서, Git으로 관리하고 어디서든 Marp로 렌더할 수 있어요.</p>
       <dl class="props">
         <div><dt>source:</dt><dd>숨겨진 슬라이드 모델이 없습니다. 디렉티브를 켜고 끄거나, 테마를 바꾸거나, 슬라이드 순서를 바꿔도 모두 마크다운에 그대로 반영돼요.</dd></div>
-        <div><dt>preview:</dt><dd>타이핑하는 순간 다시 그립니다. 미리보기를 누르면 편집기가 그 줄로 이동해요.</dd></div>
+        <div><dt>preview:</dt><dd><kbd>⌘R</kbd>로 컴파일하거나 <kbd>⌘S</kbd>로 저장하면 미리보기가 갱신돼요. 입력 중에는 마지막으로 컴파일한 슬라이드가 그대로 남습니다.</dd></div>
         <div><dt>undo:</dt><dd>버튼으로 한 조작과 타이핑이 실행 취소 기록 하나를 함께 씁니다. 무엇을 했든 <kbd>⌘Z</kbd>로 되돌릴 수 있어요.</dd></div>
-        <div><dt>workspace:</dt><dd>덱, 테마 CSS, 이미지를 한 폴더에서 다룹니다. 끌어 놓은 이미지는 <code>assets/</code>로 복사되고, 테마 CSS를 고치면 덱이 바로 다시 그려져요.</dd></div>
+        <div><dt>workspace:</dt><dd>Finder에서 파일을 탐색기로 끌어오면 복사되고, 탐색기 안에서 폴더로 끌면 이동합니다. 편집기에 이미지를 놓으면 <code>assets/</code>에 복사하고 본문에 경로를 넣어 줘요.</dd></div>
         <div><dt>vim:</dt><dd>편집기 머리말의 <kbd>VIM</kbd> 버튼이나 <kbd>⌥⌘V</kbd>로 켭니다. 모션, 연산자, 텍스트 객체, 비주얼 모드, <code>.</code> 반복까지 됩니다. 한글 입력 상태에서도 명령 키가 그대로 먹어요.</dd></div>
         <div><dt>inspector:</dt><dd><code>lead</code>, <code>invert</code>, 배경색, 페이지 번호를 스위치로 바꿉니다. 필요한 주석은 앱이 대신 써 줘요.</dd></div>
         <div><dt>export:</dt><dd>발표자 노트가 있는 전체 화면 발표, 이미지를 담은 HTML 한 파일, marp-cli로 만드는 벡터 PDF.</dd></div>
@@ -412,7 +412,7 @@ paginate: true
       <ol class="steps">
         <li>
           <h3>내려받기</h3>
-          <p><a href="https://github.com/doldam0/edi-marp/releases/latest/download/EdiMarp.dmg">EdiMarp.dmg</a>를 받으세요. Apple Silicon과 Intel Mac에서 모두 돌아가는 유니버설 앱이고, macOS 26 이상이 필요합니다.</p>
+          <p><a href="https://github.com/doldam0/edi-marp/releases/download/v0.2.0/EdiMarp.dmg">EdiMarp.dmg</a>를 받으세요. Apple Silicon과 Intel Mac에서 모두 돌아가는 유니버설 앱이고, macOS 26 이상이 필요합니다.</p>
         </li>
         <li>
           <h3>설치</h3>
@@ -460,6 +460,8 @@ paginate: true
           <caption>보기 · 발표</caption>
           <thead><tr><th scope="col">동작</th><th scope="col">단축키</th></tr></thead>
           <tbody>
+            <tr><td>미리보기 컴파일</td><td><kbd>⌘R</kbd></td></tr>
+            <tr><td>저장 후 컴파일</td><td><kbd>⌘S</kbd></td></tr>
             <tr><td>워크스페이스 열기</td><td><kbd>⌘O</kbd></td></tr>
             <tr><td>편집기 · 분할 · 미리보기</td><td><kbd>⌘1</kbd> <kbd>⌘2</kbd> <kbd>⌘3</kbd></td></tr>
             <tr><td>그리드 보기</td><td><kbd>⌥⌘G</kbd></td></tr>
@@ -646,8 +648,12 @@ paginate: true
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(release => {
         const dmg = (release.assets || []).find(a => a.name === "EdiMarp.dmg");
+        if (!dmg || !dmg.browser_download_url) return;
+        document.querySelectorAll('a[href$="/EdiMarp.dmg"]').forEach(link => {
+          link.href = dmg.browser_download_url;
+        });
         document.getElementById("ver").textContent =
-          release.tag_name + (dmg ? " · " + (dmg.size / 1048576).toFixed(1) + " MB" : "");
+          release.tag_name + " · " + (dmg.size / 1048576).toFixed(1) + " MB";
       })
       .catch(() => {});
   </script>
