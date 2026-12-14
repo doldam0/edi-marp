@@ -28,7 +28,7 @@ struct DeckCommands: Commands {
             }
             .disabled(RecentWorkspaces.all().isEmpty)
             Divider()
-            Button("Save") { workspace?.saveAll() }
+            Button("Save") { workspace?.saveAndCompile() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(workspace == nil)
         }
@@ -153,6 +153,9 @@ struct DeckCommands: Commands {
             .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(deck == nil)
             Divider()
+            Button("Compile") { deck?.compile() }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(deck == nil)
             Button("Reload Engine") { MarpEngine.shared.reload() }
                 .keyboardShortcut("r", modifiers: [.command, .control])
         }

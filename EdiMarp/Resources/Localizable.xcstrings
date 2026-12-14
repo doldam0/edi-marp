@@ -4,6 +4,24 @@
     "" : {
       "shouldTranslate" : false
     },
+    "**%@** is a built-in theme and can’t be edited." : {
+      "comment" : "Looked up at runtime, so the compiler can't extract it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**%@** は標準テーマのため編集できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**%@** 테마는 기본 제공 테마라서 편집할 수 없습니다."
+          }
+        }
+      }
+    },
     "%lld" : {
       "shouldTranslate" : false
     },
@@ -81,28 +99,13 @@
         }
       }
     },
-    "**%@** is a built-in theme and can’t be edited." : {
-      "comment" : "Looked up at runtime, so the compiler can't extract it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**%@** は標準テーマのため編集できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**%@** 테마는 기본 제공 테마라서 편집할 수 없습니다."
-          }
-        }
-      }
-    },
-    "16:9" : {
-      "shouldTranslate" : false
+    "⌘R" : {
+
     },
     "4:3" : {
+      "shouldTranslate" : false
+    },
+    "16:9" : {
       "shouldTranslate" : false
     },
     "Add" : {
@@ -281,22 +284,6 @@
         }
       }
     },
-    "Cancel" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャンセル"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "취소"
-          }
-        }
-      }
-    },
     "Can’t Open File" : {
       "localizations" : {
         "ja" : {
@@ -309,6 +296,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "파일을 열 수 없음"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "취소"
           }
         }
       }
@@ -365,22 +368,6 @@
         }
       }
     },
-    "Choose Font…" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フォントを選択…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "서체 선택…"
-          }
-        }
-      }
-    },
     "Choose a Marp workspace folder" : {
       "localizations" : {
         "ja" : {
@@ -409,6 +396,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "새 워크스페이스의 이름과 위치를 정하세요"
+          }
+        }
+      }
+    },
+    "Choose Font…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントを選択…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서체 선택…"
           }
         }
       }
@@ -473,6 +476,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "주석 처리"
+          }
+        }
+      }
+    },
+    "Compile" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンパイル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "컴파일"
+          }
+        }
+      }
+    },
+    "Compile Preview (⌘R)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビューをコンパイル (⌘R)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "미리보기 컴파일 (⌘R)"
           }
         }
       }
@@ -669,6 +704,9 @@
         }
       }
     },
+    "edi · marp" : {
+      "shouldTranslate" : false
+    },
     "Edit Deck Markdown" : {
       "localizations" : {
         "ja" : {
@@ -717,22 +755,6 @@
         }
       }
     },
-    "Editor Only" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "エディタのみ"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "편집기만"
-          }
-        }
-      }
-    },
     "Editor · Split · Preview (⌘1 · ⌘2 · ⌘3)" : {
       "localizations" : {
         "ja" : {
@@ -745,6 +767,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "편집기 · 분할 · 미리보기 (⌘1 · ⌘2 · ⌘3)"
+          }
+        }
+      }
+    },
+    "Editor Only" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エディタのみ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "편집기만"
           }
         }
       }
@@ -909,9 +947,6 @@
         }
       }
     },
-    "HTML…" : {
-      "shouldTranslate" : false
-    },
     "Header" : {
       "localizations" : {
         "ja" : {
@@ -927,6 +962,9 @@
           }
         }
       }
+    },
+    "HTML…" : {
+      "shouldTranslate" : false
     },
     "Image" : {
       "localizations" : {
@@ -1234,6 +1272,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marp 슬라이드 워크스페이스"
+          }
+        }
+      }
+    },
+    "marp-cli wasn’t found. Install it with `npm i -g @marp-team/marp-cli`." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "marp-cliが見つかりません。`npm i -g @marp-team/marp-cli` でインストールしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "marp-cli를 찾을 수 없습니다. `npm i -g @marp-team/marp-cli`로 설치하세요."
           }
         }
       }
@@ -1576,41 +1630,6 @@
         }
       }
     },
-    "PDF conversion failed.\n%@" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PDFへの変換に失敗しました。\n%@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PDF 변환에 실패했습니다.\n%@"
-          }
-        }
-      }
-    },
-    "PDF · Print" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PDF · プリント"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PDF · 프린트"
-          }
-        }
-      }
-    },
-    "PDF…" : {
-      "shouldTranslate" : false
-    },
     "Page numbers" : {
       "localizations" : {
         "ja" : {
@@ -1660,6 +1679,41 @@
           }
         }
       }
+    },
+    "PDF · Print" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF · プリント"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF · 프린트"
+          }
+        }
+      }
+    },
+    "PDF conversion failed.\n%@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDFへの変換に失敗しました。\n%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF 변환에 실패했습니다.\n%@"
+          }
+        }
+      }
+    },
+    "PDF…" : {
+      "shouldTranslate" : false
     },
     "Present" : {
       "localizations" : {
@@ -1721,6 +1775,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "미리보기만"
+          }
+        }
+      }
+    },
+    "Preview out of date" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未反映の変更あり"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "미리보기 갱신 필요"
           }
         }
       }
@@ -2337,9 +2407,6 @@
         }
       }
     },
-    "VIM" : {
-      "shouldTranslate" : false
-    },
     "Value" : {
       "localizations" : {
         "ja" : {
@@ -2355,6 +2422,9 @@
           }
         }
       }
+    },
+    "VIM" : {
+      "shouldTranslate" : false
     },
     "Vim Mode" : {
       "localizations" : {
@@ -2400,25 +2470,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 테마의 스타일을 여기에 작성하세요."
-          }
-        }
-      }
-    },
-    "edi · marp" : {
-      "shouldTranslate" : false
-    },
-    "marp-cli wasn’t found. Install it with `npm i -g @marp-team/marp-cli`." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "marp-cliが見つかりません。`npm i -g @marp-team/marp-cli` でインストールしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "marp-cli를 찾을 수 없습니다. `npm i -g @marp-team/marp-cli`로 설치하세요."
           }
         }
       }

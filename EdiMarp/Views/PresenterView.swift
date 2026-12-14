@@ -13,12 +13,15 @@ final class PresenterController: ObservableObject {
 
     /// Puts `session` on stage at slide `index` and opens the presenter window.
     func present(_ session: DeckSession, at index: Int, using openWindow: OpenWindowAction) {
-        self.session = session
-        self.index = index
-        openWindow(id: Self.windowID)
+        Task {
+            guard await session.preparePresentation() else { return }
+            self.session = session
+            self.index = min(index, session.previewCount - 1)
+            openWindow(id: Self.windowID)
+        }
     }
 
-    var count: Int { session?.slideCount ?? 0 }
+    var count: Int { session?.previewCount ?? 0 }
 
     func go(_ delta: Int) {
         guard count > 0 else { return }

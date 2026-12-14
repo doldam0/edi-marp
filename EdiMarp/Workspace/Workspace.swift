@@ -104,7 +104,7 @@ final class Workspace: ObservableObject {
     /// Tracks `editor` as the one for `url`, saving the workspace on `:w`.
     private func adopt(_ editor: EditorController, for url: URL) {
         editors[url] = editor
-        editor.onSave = { [weak self] in self?.saveAll() }
+        editor.onSave = { [weak self] in self?.saveAndCompile() }
     }
 
     private static func loadDeck(_ url: URL, themes: [String], root: URL) -> DeckSession {
@@ -126,7 +126,7 @@ final class Workspace: ObservableObject {
     private func fileEdited(_ url: URL, _ text: String, isCSS: Bool) {
         scheduleSave(url, text)
         if isCSS {
-            // A live theme edit: feed the freshest CSS to the deck and re-render.
+            // Keep unsaved CSS available for the next compile.
             deck.extraThemes = currentThemeCSS()
         }
     }
@@ -139,6 +139,12 @@ final class Workspace: ObservableObject {
             try? url.writeText(text)
             self?.saveTasks[url] = nil
         }
+    }
+
+    /// Only an explicit save (⌘S or Vim :w) refreshes the preview.
+    func saveAndCompile() {
+        saveAll()
+        deck.compile()
     }
 
     /// Writes every open file immediately (⌘S, app termination).

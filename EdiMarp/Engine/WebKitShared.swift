@@ -87,10 +87,16 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
         passthrough ? nil : super.hitTest(point)
     }
 
-    /// Rewrites relative image paths to the asset scheme when a workspace root
-    /// is set, so the slide can show images stored beside the deck.
+    /// Remember the last asset rewrite for this slide view.
+    private var cachedAssets: (source: String, rewritten: String)?
+
     private func prepared(_ svg: String) -> String {
-        assetRoot != nil ? AssetRewriter.toScheme(svg) : svg
+        guard assetRoot != nil else { return svg }
+        // SwiftUI may update every visible thumbnail when only the editor changed.
+        if let cachedAssets, cachedAssets.source == svg { return cachedAssets.rewritten }
+        let rewritten = AssetRewriter.toScheme(svg)
+        cachedAssets = (svg, rewritten)
+        return rewritten
     }
 
     func update(css: String, rawSVG: String, interactive: Bool) {

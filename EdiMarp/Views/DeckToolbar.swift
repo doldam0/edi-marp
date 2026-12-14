@@ -59,6 +59,14 @@ struct DeckToolbar: ToolbarContent {
 
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
+                deck.compile()
+            } label: {
+                Label("Compile", systemImage: "hammer.fill")
+                    .labelStyle(.titleAndIcon)
+            }
+            .help("Compile Preview (⌘R)")
+
+            Button {
                 PresenterController.shared.present(deck, at: deck.activeSlide, using: openWindow)
             } label: {
                 Label("Present", systemImage: "play.fill")

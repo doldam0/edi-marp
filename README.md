@@ -2,7 +2,7 @@
 
 A native macOS editor for [Marp](https://marp.app) markdown slide decks, built with
 SwiftUI. Open a **workspace folder** holding your deck, theme CSS, and images; write
-markdown on the left, watch the deck render on the right, and drive everything with
+markdown on the left, compile the preview on the right, and drive everything with
 native sidebars, inspectors, menus, and keyboard shortcuts.
 
 The guiding idea: **the markdown is the single source of truth.** Every GUI action —
@@ -92,23 +92,25 @@ Things worth calling out:
 - **The markdown is the only state.** `DeckSession.apply` runs a transform and feeds the
   resulting edits to the text view, so a click in the inspector and a keystroke land on
   the same undo stack. Text changes are observed through the text storage, so typing,
-  programmatic edits, and undo/redo all reparse and re-render through one path.
-- **Cursor and slide stay in sync, both ways.** The slide under the cursor is always the
-  one shown; clicking a block in the preview jumps the editor to its source line. A
-  markdown-it plugin stamps each block with its line number for the round trip.
+  programmatic edits, and undo/redo keep the slide outline current.
+- **Compile on demand.** Opening a deck builds its first preview. Use **Compile** (⌘R)
+  or save explicitly (⌘S or Vim `:w`) to refresh slides and thumbnails. Autosave
+  only writes files. Starting a presentation compiles pending changes first.
+  While the preview is current, the cursor and preview track each other. With
+  pending edits you can browse the previous slides without moving the caret.
 - **The editor shows one "current file".** The `</>` and brush buttons jump to the active
   deck and its theme CSS; the file explorer opens any file in the workspace. Each open
-  file keeps its own buffer and undo stack, while the preview always tracks the deck.
+  file keeps its own buffer and undo stack, while the preview stays on the active deck.
 - **Themes are editable text.** Point the deck at a `/* @theme name */` file in the
-  workspace and the brush opens it; editing re-renders the deck live. With a built-in
+  workspace and the brush opens it; save or compile to preview CSS changes. With a built-in
   theme the brush offers to create an editable custom copy.
 - **Rendering is isolated.** Marp runs as JavaScript in a hidden WebView, so a parse error
   never takes down the UI; each slide draws in its own WebView, and images are served from
-  the workspace through a private URL scheme. The live preview renders Marp's HTML output
+  the workspace through a private URL scheme. The preview renders Marp's HTML output
   (plain `<section>`, scaled to fit) rather than its inline-SVG output, which a `WKWebView`
   fails to paint.
-- **Two rendering paths, one Marp.** The live preview and HTML export use the bundled
-  `marp-core` engine in-process, so typing re-renders instantly and offline. PDF (and print)
+- **Two rendering paths, one Marp.** The preview and HTML export use the bundled
+  `marp-core` engine in-process, so compilation works offline. PDF (and print)
   go through the `marp` CLI, which renders in headless Chrome and so produces a true vector
   PDF with the theme's gradients intact — WebKit's own PDF drawing turns a `radial-gradient`
   that fades to `transparent` into a hard-edged disc. The two track the same Marp version.
@@ -145,7 +147,8 @@ Things worth calling out:
 | `⌘ B` · `⌘ I` | Bold · italic (selection, or the line minus its list / heading marker) |
 | `⌥ ⌘ V` | Toggle Vim mode |
 | `⌘ O` · `⌘ ⇧ N` | Open / new workspace |
-| `⌘ S` · `⌘ ⇧ E` · `⌘ P` | Save · Export HTML · Print |
+| `⌘ R` | Compile preview |
+| `⌘ S` · `⌘ ⇧ E` · `⌘ P` | Save and compile · Export HTML · Print |
 | `⌃ ⌘ R` | Reload engine |
 
 In the presenter window: arrows / space / `j` `k` `h` `l` to move, `N` for speaker
@@ -183,7 +186,7 @@ appear in the theme menu and can be edited as text with the brush button.
 cd Packages/EdiCore && swift test     # parser + transforms
 ```
 
-The app also has an opt-in scripted smoke test (36 checks) that drives a real window
+The app also has an opt-in scripted smoke test (39 checks) that drives a real window
 through every slide operation, undo, theme switch, layout change, the editor's deck /
 theme toggle, the custom-theme flow, recursive deck/theme scanning, and image import:
 
@@ -211,7 +214,7 @@ the marp CLI (so it needs `marp-cli` and Chrome).
 ## Engine live reload
 
 The app watches the engine bundle inside its own `.app` and reloads it on change
-(re-rendering open decks). To iterate on the engine without restarting, point Vite's
+(marking previews for recompilation). To iterate on the engine without restarting, point Vite's
 output at the built app and run it in watch mode:
 
 ```bash

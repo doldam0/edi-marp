@@ -111,6 +111,8 @@ enum DebugScript {
         let n0 = session.slideCount
         Diag.log("SCRIPT start: \(n0) slides, titles=\(titles())")
 
+        await waitUntil { session.render != nil }
+        check("initial compile", !session.needsCompile && session.previewCount == n0)
         session.selectSlide(1)
         await settle()
         check("select slide 1", session.activeSlide == 1, "active=\(session.activeSlide) line=\(session.cursorLine)")
@@ -118,6 +120,8 @@ enum DebugScript {
         session.insertSlide()
         await settle()
         check("insert slide", session.slideCount == n0 + 1 && session.activeSlide == 2, "count=\(session.slideCount) active=\(session.activeSlide)")
+        await waitUntil { !session.isDirty }
+        check("autosave preserves preview", !session.isDirty && session.needsCompile && session.previewCount == n0 && session.previewIndex == 1)
         check("insert caret in new slide", session.deck.lines[session.cursorLine] == "# ", "line=\(session.deck.lines[session.cursorLine])")
 
         undo?.undo()
@@ -163,9 +167,11 @@ enum DebugScript {
         check("clear bg", session.activeSlideModel?.declared("backgroundColor") == nil)
 
         session.setGlobalDirective("theme", "paper")
+        workspace.saveAndCompile()
         await waitUntil { session.render?.theme == "paper" }
         check("theme paper", session.deck.theme == "paper" && session.render?.theme == "paper", "deck=\(session.deck.theme) render=\(session.render?.theme ?? "nil")")
         undo?.undo()
+        session.compile()
         await waitUntil { session.render?.theme == "noir" }
         check("undo theme", session.deck.theme == "noir" && session.render?.theme == "noir")
 
@@ -198,7 +204,9 @@ enum DebugScript {
         await waitUntil { !session.editor.text.contains("![width:600px](image.png)") }
         check("undo snippet", !session.editor.text.contains("![width:600px](image.png)"), "tail=\(session.editor.text.suffix(40).replacingOccurrences(of: "\n", with: "\\n"))")
 
-        check("render fresh", session.render?.slides.count == session.slideCount, "render=\(session.render?.slides.count ?? -1) deck=\(session.slideCount)")
+        session.compile()
+        await waitUntil { !session.isRendering }
+        check("render fresh", !session.needsCompile && session.previewIndex == session.activeSlide && session.render?.slides.count == session.slideCount, "render=\(session.render?.slides.count ?? -1) deck=\(session.slideCount)")
 
         // Workspace: editor mode shortcuts, theme editing, file explorer.
         check("shows deck by default", workspace.isShowingDeck && workspace.currentIsMarkdown)
@@ -216,8 +224,11 @@ enum DebugScript {
 
         if let cssEditor = workspace.currentEditor {
             cssEditor.insertAtCaret("\nsection { background-color: #abcdef; }\n", actionName: "Edit CSS")
+            await settle()
+            check("CSS waits for compile", session.needsCompile && session.render?.css.contains("#abcdef") == false)
+            cssEditor.onSave?()
             await waitUntil { session.render?.css.contains("#abcdef") == true }
-            check("theme edit re-renders deck", session.render?.css.contains("#abcdef") == true)
+            check("theme save re-renders deck", session.render?.css.contains("#abcdef") == true)
         } else {
             check("theme editor available", false)
         }
