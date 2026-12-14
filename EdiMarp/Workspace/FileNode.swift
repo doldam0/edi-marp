@@ -13,8 +13,7 @@ struct FileNode: Identifiable, Hashable {
         self.isDirectory = isDirectory ?? ((try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true)
     }
 
-    /// `nil` for a leaf (so `OutlineGroup` draws no disclosure triangle),
-    /// a sorted list for a directory.
+    /// A sorted list for a directory, nil for a leaf.
     var children: [FileNode]? {
         guard isDirectory else { return nil }
         let items = (try? FileManager.default.contentsOfDirectory(

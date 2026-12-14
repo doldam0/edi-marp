@@ -284,6 +284,57 @@ enum DebugScript {
 
         workspace.showDeckFile()
 
+        // Exercise Finder file URLs and internal workspace moves.
+        let folder = refImage.deletingLastPathComponent()
+        let root = workspace.root
+        let copy = root.appendingPathComponent(refImage.lastPathComponent)
+        let original = workspace.deckURL
+        let moved = folder.appendingPathComponent(original.lastPathComponent)
+        let fm = FileManager.default
+        workspace.sidebarMode = .files
+        workspace.toggleFolder(folder)
+        check("folder expands", workspace.visibleFiles.contains { $0.id == refImage && $0.depth == 1 })
+        workspace.toggleFolder(folder)
+        check("folder collapses", !workspace.visibleFiles.contains { $0.id == refImage })
+        let version = workspace.treeVersion
+        _ = workspace.receiveFiles([NSItemProvider(object: refImage as NSURL)], into: root)
+        await waitUntil { workspace.treeVersion > version || workspace.fileTransferError != nil }
+        check("Finder copies file", fm.contentsEqual(atPath: refImage.path, andPath: copy.path),
+              workspace.fileTransferError ?? "")
+        do {
+            try workspace.moveFile(copy, into: folder)
+            check("reject name collision", false)
+        } catch {
+            check("reject name collision", fm.fileExists(atPath: copy.path) && fm.fileExists(atPath: refImage.path))
+        }
+        if !fm.fileExists(atPath: moved.path) {
+            try? workspace.moveFile(original, into: folder)
+            await waitUntil { workspace.deckURL == moved }
+            check("move open deck", workspace.deck === session && session.fileURL == moved &&
+                  workspace.currentFileURL == moved && workspace.expandedFolders.contains(folder))
+            session.editor.insertAtCaret("move-test", actionName: "Test Move")
+            await waitUntil { !session.isDirty }
+            check("autosave follows move", moved.readText() == session.editor.text && !fm.fileExists(atPath: original.path))
+            if workspace.deckURL == moved { try? workspace.moveFile(moved, into: root) }
+            check("return to root", workspace.deckURL == original && session.fileURL == original && !fm.fileExists(atPath: moved.path))
+        }
+        if let theme = workspace.activeThemeFile {
+            let newURL = folder.appendingPathComponent(theme.url.lastPathComponent)
+            workspace.open(theme.url)
+            let editor = workspace.currentEditor
+            editor?.insertAtCaret("/* pending */", actionName: "Test Pending Save")
+            do {
+                try workspace.moveFile(theme.url, into: folder)
+                await waitUntil { newURL.readText() == editor?.text }
+                check("pending CSS save follows move", workspace.currentEditor === editor &&
+                      workspace.currentFileURL == newURL && newURL.readText() == editor?.text &&
+                      !fm.fileExists(atPath: theme.url.path))
+                try workspace.moveFile(newURL, into: theme.url.deletingLastPathComponent())
+            } catch {
+                check("pending CSS save follows move", false, error.localizedDescription)
+            }
+            workspace.showDeckFile()
+        }
         Diag.log("SCRIPT done")
     }
 }

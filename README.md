@@ -101,6 +101,10 @@ Things worth calling out:
 - **The editor shows one "current file".** The `</>` and brush buttons jump to the active
   deck and its theme CSS; the file explorer opens any file in the workspace. Each open
   file keeps its own buffer and undo stack, while the preview stays on the active deck.
+- **Organize files in the sidebar.** Click a folder row to expand or collapse it.
+  Drop files from Finder onto a folder, the workspace name, or empty sidebar space to copy them there.
+  Drag a file within the explorer to move it. Existing files are never overwritten.
+  Moving a file leaves relative links in Markdown and CSS unchanged.
 - **Themes are editable text.** Point the deck at a `/* @theme name */` file in the
   workspace and the brush opens it; save or compile to preview CSS changes. With a built-in
   theme the brush offers to create an editable custom copy.
@@ -186,7 +190,7 @@ appear in the theme menu and can be edited as text with the brush button.
 cd Packages/EdiCore && swift test     # parser + transforms
 ```
 
-The app also has an opt-in scripted smoke test (39 checks) that drives a real window
+The app also has an opt-in scripted smoke test (47 checks) that drives a real window
 through every slide operation, undo, theme switch, layout change, the editor's deck /
 theme toggle, the custom-theme flow, recursive deck/theme scanning, and image import:
 

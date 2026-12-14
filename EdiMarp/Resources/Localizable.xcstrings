@@ -851,6 +851,22 @@
         }
       }
     },
+    "File transfer failed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルの転送に失敗しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일을 복사하거나 이동하지 못했습니다"
+          }
+        }
+      }
+    },
     "Files" : {
       "localizations" : {
         "ja" : {
@@ -1560,6 +1576,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "찾을 수 없음"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인"
           }
         }
       }
