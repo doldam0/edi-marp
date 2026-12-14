@@ -26,7 +26,7 @@ final class DeckSession: ObservableObject {
     enum PreviewMode: String { case focus, grid }
     enum Caret { case start, end }
 
-    let fileURL: URL
+    @Published var fileURL: URL
     let editor: EditorController
 
     /// Workspace theme CSS passed to the engine; re-renders when it changes.

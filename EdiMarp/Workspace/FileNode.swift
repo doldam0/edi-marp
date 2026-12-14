@@ -13,8 +13,7 @@ struct FileNode: Identifiable, Hashable {
         self.isDirectory = isDirectory ?? ((try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true)
     }
 
-    /// `nil` for a leaf (so `OutlineGroup` draws no disclosure triangle),
-    /// a sorted list for a directory.
+    /// A sorted list for a directory, nil for a leaf.
     var children: [FileNode]? {
         guard isDirectory else { return nil }
         let items = (try? FileManager.default.contentsOfDirectory(
@@ -39,5 +38,12 @@ struct FileNode: Identifiable, Hashable {
         if isCSS { return "paintbrush" }
         if isImage { return "photo" }
         return "doc"
+    }
+}
+
+extension URL {
+    /// Whether this is a file or folder somewhere under `root` (not `root` itself).
+    func isInside(_ root: URL) -> Bool {
+        standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/")
     }
 }

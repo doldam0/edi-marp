@@ -30,6 +30,9 @@ final class Workspace: ObservableObject {
     /// Bumped to make the file explorer re-read the directory.
     @Published private(set) var treeVersion = 0
 
+    @Published var expandedFolders: Set<URL> = []
+    @Published var fileTransferError: String?
+
     private var editors: [URL: EditorController] = [:]
     private var saveTasks: [URL: Task<Void, Never>] = [:]
 
@@ -97,7 +100,13 @@ final class Workspace: ObservableObject {
         let lang: EditorController.Language = ext == "css" ? .css
             : (ext == "md" || ext == "markdown" ? .markdown : .plain)
         let editor = EditorController(text: text, language: lang)
-        editor.onTextChange = { [weak self] text in self?.fileEdited(url, text, isCSS: ext == "css") }
+        adopt(editor, for: url)
+    }
+
+    private func adopt(_ editor: EditorController, for url: URL) {
+        if editor !== deck.editor {
+            editor.onTextChange = { [weak self] text in self?.fileEdited(url, text, isCSS: url.pathExtension.lowercased() == "css") }
+        }
         editors[url] = editor
     }
 
@@ -303,6 +312,90 @@ final class Workspace: ObservableObject {
 
     // MARK: Tree
 
+    struct Entry: Identifiable {
+        let node: FileNode
+        let depth: Int
+        var id: URL { node.url }
+    }
+
+    var visibleFiles: [Entry] {
+        var entries: [Entry] = []
+        func visit(_ folder: FileNode, depth: Int) {
+            for node in folder.children ?? [] {
+                entries.append(Entry(node: node, depth: depth))
+                if node.isDirectory && expandedFolders.contains(node.url) {
+                    visit(node, depth: depth + 1)
+                }
+            }
+        }
+        visit(rootNode, depth: 0)
+        return entries
+    }
+
+    func toggleFolder(_ folder: URL) {
+        if !expandedFolders.insert(folder).inserted { expandedFolders.remove(folder) }
+    }
+
+    private func destination(for source: URL, in folder: URL) throws -> URL {
+        let base = root.resolvingSymlinksInPath()
+        let target = folder.resolvingSymlinksInPath()
+        guard source.isFileURL, folder.isFileURL,
+              target.path == base.path || target.isInside(base),
+              try target.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true,
+              try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        else { throw CocoaError(.fileWriteNoPermission) }
+        return folder.appendingPathComponent(source.lastPathComponent, isDirectory: false)
+    }
+
+    /// Finder drops are copies, even when Finder points into this workspace.
+    func copyFiles(_ sources: [URL], into folder: URL) async {
+        var failures: [String] = []
+        var copied = false
+        for source in sources {
+            let scoped = source.startAccessingSecurityScopedResource()
+            defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+            do {
+                let dest = try destination(for: source, in: folder)
+                try await Task.detached(priority: .userInitiated) {
+                    try FileManager.default.copyItem(at: source, to: dest)
+                }.value
+                copied = true
+            } catch {
+                failures.append("\(source.lastPathComponent) — \(error.localizedDescription)")
+            }
+        }
+        if copied { revealTransfer(in: folder) }
+        if !failures.isEmpty { fileTransferError = failures.joined(separator: "\n") }
+    }
+
+    /// Keep the editor, caret and undo history. A pending deck save reads
+    /// deck.fileURL at execution time, but other editors capture their URL.
+    func moveFile(_ source: URL, into folder: URL) throws {
+        guard source.isInside(root), source.resolvingSymlinksInPath().isInside(root.resolvingSymlinksInPath())
+        else { throw CocoaError(.fileWriteNoPermission) }
+        let dest = try destination(for: source, in: folder)
+        guard source.standardizedFileURL != dest.standardizedFileURL else { return }
+        try FileManager.default.moveItem(at: source, to: dest)
+        if source == deckURL {
+            deck.fileURL = dest
+            deckURL = dest
+        }
+        if currentFileURL == source { currentFileURL = dest }
+        if let editor = editors.removeValue(forKey: source) {
+            adopt(editor, for: dest)
+            if let pending = saveTasks.removeValue(forKey: source) {
+                pending.cancel()
+                scheduleSave(dest, editor.text)
+            }
+        }
+        revealTransfer(in: folder)
+    }
+
+    private func revealTransfer(in folder: URL) {
+        if folder != root { expandedFolders.insert(folder) }
+        refreshThemes()
+    }
+
     func bumpTree() {
         decks = Workspace.findDecks(in: root)
         treeVersion += 1
@@ -325,7 +418,7 @@ final class Workspace: ObservableObject {
     }
 
     /// Folder names that never hold deck content and would only slow the scan.
-    private static let ignoredDirectories: Set<String> = [
+    nonisolated private static let ignoredDirectories: Set<String> = [
         "node_modules", ".git", ".build", "build", "DerivedData", ".next", "dist", "out", ".venv",
     ]
 
