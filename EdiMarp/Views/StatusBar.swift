@@ -7,10 +7,12 @@ struct StatusBar: View {
         HStack(spacing: 14) {
             Text("슬라이드 \(session.activeSlide + 1) / \(session.slideCount)")
             Text("줄 \(session.cursorLine + 1)")
-            Text("\(session.deck.wordCount) 단어")
+            Text("\(session.wordCount) 단어")
             Spacer()
             if session.isRendering {
                 ProgressView().controlSize(.mini)
+            } else if session.needsCompile {
+                Text("미리보기 업데이트 필요").foregroundStyle(.orange).lineLimit(1)
             }
             Text(ThemeCatalog.label(for: session.deck.theme))
             Text(session.deck.globals["size"] ?? "16:9")

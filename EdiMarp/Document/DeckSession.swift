@@ -29,8 +29,8 @@ final class DeckSession: ObservableObject {
     let fileURL: URL
     let editor: EditorController
 
-    /// Workspace theme CSS passed to the engine; re-renders when it changes.
-    var extraThemes: [String] { didSet { if extraThemes != oldValue { scheduleRender() } } }
+    /// Workspace theme CSS passed to the engine; compiled together with the current source.
+    var extraThemes: [String] { didSet { if extraThemes != oldValue { invalidatePreview() } } }
 
     /// `/* @theme name */` names declared by the workspace theme CSS, for the
     /// theme pickers so a deck using a workspace theme shows a matching option.
@@ -44,6 +44,9 @@ final class DeckSession: ObservableObject {
     @Published private(set) var render: RenderResult?
     @Published private(set) var renderError: String?
     @Published private(set) var isRendering = false
+    @Published private(set) var needsCompile = true
+    @Published private(set) var previewIndex = 0
+    @Published private(set) var wordCount: Int
     @Published private(set) var activeSlide = 0
     @Published private(set) var cursorLine = 0
     @Published private(set) var isDirty = false
@@ -58,6 +61,7 @@ final class DeckSession: ObservableObject {
         didSet { UserDefaults.standard.set(inspectorShown, forKey: Pref.inspector) }
     }
 
+    private var revision = 0
     private var renderTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var reloadObserver: NSObjectProtocol?
@@ -66,7 +70,9 @@ final class DeckSession: ObservableObject {
         self.fileURL = fileURL
         self.extraThemes = extraThemes
         let defaults = UserDefaults.standard
-        deck = Deck(parsing: text)
+        let initial = Deck(parsing: text)
+        deck = initial
+        wordCount = initial.wordCount
         editor = EditorController(text: text, language: .markdown)
         layout = Layout(rawValue: defaults.string(forKey: Pref.layout) ?? "") ?? .split
         previewMode = PreviewMode(rawValue: defaults.string(forKey: Pref.previewMode) ?? "") ?? .focus
@@ -78,10 +84,10 @@ final class DeckSession: ObservableObject {
 
         reloadObserver = NotificationCenter.default.addObserver(
             forName: MarpEngine.didReloadNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.scheduleRender(delay: .milliseconds(100)) }
+                MainActor.assumeIsolated { self?.invalidatePreview() }
         }
 
-        scheduleRender(delay: .zero)
+        compile()
     }
 
     deinit {
@@ -108,10 +114,10 @@ final class DeckSession: ObservableObject {
     // MARK: Text flow
 
     private func textChanged(_ text: String) {
+        invalidatePreview()
         deck = Deck(parsing: text)
         editor.deck = deck
         caretMoved(to: editor.caretOffset)
-        scheduleRender()
         scheduleSave(text)
     }
 
@@ -138,22 +144,45 @@ final class DeckSession: ObservableObject {
         if slide != activeSlide {
             activeSlide = slide
             editor.activeSlide = slide
+            if !needsCompile { previewIndex = min(slide, max(0, previewCount - 1)) }
         }
     }
 
-    func scheduleRender(delay: Duration = .milliseconds(60)) {
+    // MARK: Manual preview
+
+    var previewCount: Int { render?.slides.count ?? 0 }
+
+    // After an edit even the slide numbers and source line mappings may be stale.
+    func selectPreviewSlide(_ index: Int) {
+        guard (0..<previewCount).contains(index) else { return }
+        previewIndex = index
+        if !needsCompile { selectSlide(index) }
+    }
+
+    private func invalidatePreview() {
+        revision += 1
+        if !needsCompile { needsCompile = true }
+    }
+
+    /// Keep the last successful snapshot visible while compiling. Edits during
+    /// compilation belong to the next request, even if autosave already ran.
+    func compile() {
         renderTask?.cancel()
         let source = deck.source
         let themes = extraThemes
+        let requested = revision
+        let index = activeSlide
         isRendering = true
+        renderError = nil
         renderTask = Task { [weak self] in
-            if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
             do {
                 let result = try await MarpEngine.shared.render(source, extraThemes: themes)
                 guard !Task.isCancelled, let self else { return }
                 self.render = result
-                self.renderError = nil
+                self.needsCompile = requested != self.revision
+                let target = self.needsCompile ? index : self.activeSlide
+                self.previewIndex = min(target, max(0, result.slides.count - 1))
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.renderError = error.localizedDescription
@@ -163,15 +192,25 @@ final class DeckSession: ObservableObject {
         }
     }
 
+    func preparePresentation() async -> Bool {
+        if needsCompile && !isRendering { compile() }
+        await renderTask?.value
+        return !needsCompile && !isRendering && previewCount > 0
+    }
+
     // MARK: Saving
 
     private func scheduleSave(_ text: String) {
-        isDirty = true
+        if !isDirty { isDirty = true }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, let self else { return }
             self.saveNow(text)
+            // Count once after the typing burst, away from the UI thread.
+            let snapshot = self.deck
+            let count = await Task.detached(priority: .utility) { snapshot.wordCount }.value
+            if !Task.isCancelled && count != self.wordCount { self.wordCount = count }
         }
     }
 
@@ -195,6 +234,8 @@ final class DeckSession: ObservableObject {
         let slide = deck.slides[index]
         let offset = caret == .start ? slide.trimmedRange.location : NSMaxRange(slide.trimmedRange)
         activeSlide = index
+        editor.activeSlide = index
+        if !needsCompile && index < previewCount { previewIndex = index }
         editor.moveCaret(to: offset, focus: focusEditor)
     }
 

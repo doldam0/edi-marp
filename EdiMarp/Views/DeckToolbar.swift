@@ -75,8 +75,15 @@ struct DeckToolbar: ToolbarContent {
 
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
-                PresenterController.shared.start(deck, at: deck.activeSlide)
-                openWindow(id: PresenterController.windowID)
+                deck.compile()
+            } label: {
+                Label("컴파일", systemImage: "hammer.fill")
+                    .labelStyle(.titleAndIcon)
+            }
+            .help("미리보기 컴파일 (⌘R)")
+
+            Button {
+                PresenterController.shared.present(deck, at: deck.activeSlide, using: openWindow)
             } label: {
                 Label("발표", systemImage: "play.fill")
             }

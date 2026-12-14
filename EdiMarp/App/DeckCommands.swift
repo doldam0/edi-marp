@@ -27,7 +27,7 @@ struct DeckCommands: Commands {
             }
             .disabled(RecentWorkspaces.all().isEmpty)
             Divider()
-            Button("저장") { workspace?.saveAll() }
+            Button("저장") { workspace?.saveAndCompile() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(workspace == nil)
         }
@@ -153,6 +153,9 @@ struct DeckCommands: Commands {
             .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(deck == nil)
             Divider()
+            Button("컴파일") { deck?.compile() }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(deck == nil)
             Button("엔진 다시 로드") { MarpEngine.shared.reload() }
                 .keyboardShortcut("r", modifiers: [.command, .control])
         }
@@ -170,8 +173,7 @@ struct DeckCommands: Commands {
 
     private func present(from index: Int) {
         guard let deck else { return }
-        PresenterController.shared.start(deck, at: index)
-        openWindow(id: PresenterController.windowID)
+        PresenterController.shared.present(deck, at: index, using: openWindow)
     }
 
     private func classBinding(_ name: String) -> Binding<Bool> {

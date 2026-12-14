@@ -63,8 +63,7 @@ private struct WorkspaceRoot: View {
         .focusedSceneObject(workspace)
         .onAppear {
             DebugScript.run(workspace) {
-                PresenterController.shared.start(deck, at: 0)
-                openWindow(id: PresenterController.windowID)
+                PresenterController.shared.present(deck, at: 0, using: openWindow)
             }
         }
     }

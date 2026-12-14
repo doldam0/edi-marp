@@ -116,7 +116,7 @@ final class Workspace: ObservableObject {
     private func fileEdited(_ url: URL, _ text: String, isCSS: Bool) {
         scheduleSave(url, text)
         if isCSS {
-            // A live theme edit: feed the freshest CSS to the deck and re-render.
+            // Keep unsaved CSS available for the next compile.
             deck.extraThemes = currentThemeCSS()
         }
     }
@@ -129,6 +129,12 @@ final class Workspace: ObservableObject {
             try? text.data(using: .utf8)?.write(to: url, options: .atomic)
             self?.saveTasks[url] = nil
         }
+    }
+
+    /// Only an explicit save (⌘S) refreshes the preview.
+    func saveAndCompile() {
+        saveAll()
+        deck.compile()
     }
 
     /// Writes every open file immediately (⌘S, app termination).
