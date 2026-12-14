@@ -59,12 +59,11 @@ private struct WorkspaceRoot: View {
         }
         .toolbar { DeckToolbar(workspace: workspace) }
         .navigationTitle(deck.title)
-        .navigationSubtitle("\(deck.slideCount)장 · \(ThemeCatalog.label(for: deck.deck.theme)) · \(workspace.root.lastPathComponent)")
+        .navigationSubtitle(String(localized: "\(deck.slideCount) slides") + " · \(ThemeCatalog.label(for: deck.deck.theme)) · \(workspace.root.lastPathComponent)")
         .focusedSceneObject(workspace)
         .onAppear {
             DebugScript.run(workspace) {
-                PresenterController.shared.start(deck, at: 0)
-                openWindow(id: PresenterController.windowID)
+                PresenterController.shared.present(deck, at: 0, using: openWindow)
             }
         }
     }
@@ -154,30 +153,30 @@ struct WelcomeView: View {
                 .foregroundStyle(.tertiary)
             Text("edi · marp")
                 .font(.largeTitle.weight(.semibold))
-            Text("Marp 슬라이드 워크스페이스")
+            Text("Marp slide workspaces")
                 .foregroundStyle(.secondary)
             if failed {
-                Label("워크스페이스 폴더를 열 수 없습니다.", systemImage: "exclamationmark.triangle")
+                Label("The workspace folder couldn’t be opened.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             }
             HStack(spacing: 12) {
                 Button {
                     if let ref = WorkspaceActions.openPanel() { onOpen(ref) }
                 } label: {
-                    Label("워크스페이스 열기", systemImage: "folder")
+                    Label("Open Workspace", systemImage: "folder")
                 }
                 .controlSize(.large)
                 Button {
                     if let ref = WorkspaceActions.newPanel() { onOpen(ref) }
                 } label: {
-                    Label("새 워크스페이스", systemImage: "plus")
+                    Label("New Workspace", systemImage: "plus")
                 }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
             }
             if !RecentWorkspaces.all().isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("최근 항목").font(.caption).foregroundStyle(.secondary)
+                    Text("Recent").font(.caption).foregroundStyle(.secondary)
                     ForEach(RecentWorkspaces.all().prefix(5)) { ref in
                         if let url = ref.displayURL {
                             Button {
@@ -206,22 +205,22 @@ enum WorkspaceActions {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "열기"
-        panel.message = "Marp 워크스페이스 폴더를 선택하세요"
+        panel.prompt = String(localized: "Open")
+        panel.message = String(localized: "Choose a Marp workspace folder")
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         return try? WorkspaceRef.make(for: url)
     }
 
     static func newPanel() -> WorkspaceRef? {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "새 프레젠테이션"
-        panel.prompt = "만들기"
-        panel.message = "새 워크스페이스 폴더를 만들 위치와 이름을 정하세요"
+        panel.nameFieldStringValue = String(localized: "New Presentation")
+        panel.prompt = String(localized: "Create")
+        panel.message = String(localized: "Choose a name and location for the new workspace folder")
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let deck = url.appendingPathComponent("deck.md")
         if !FileManager.default.fileExists(atPath: deck.path) {
-            try? Templates.welcome.data(using: .utf8)?.write(to: deck, options: .atomic)
+            try? deck.writeText(Templates.welcome)
         }
         return try? WorkspaceRef.make(for: url)
     }

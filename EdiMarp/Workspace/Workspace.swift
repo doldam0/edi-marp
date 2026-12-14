@@ -26,12 +26,17 @@ final class Workspace: ObservableObject {
     @Published private(set) var decks: [URL]
     /// Pressed the brush with a built-in theme: show the create-theme prompt.
     @Published var showThemePrompt = false
-    @Published var sidebarMode: SidebarMode = .slides
+    /// Starts in the mode last picked (saved by `showSidebar`).
+    @Published var sidebarMode = SidebarMode(rawValue: UserDefaults.standard.string(forKey: Pref.sidebarMode) ?? "") ?? .slides
     /// Bumped to make the file explorer re-read the directory.
     @Published private(set) var treeVersion = 0
 
+    @Published var expandedFolders: Set<URL> = []
+    @Published var fileTransferError: String?
+
     private var editors: [URL: EditorController] = [:]
     private var saveTasks: [URL: Task<Void, Never>] = [:]
+    private var terminateObserver: NSObjectProtocol?
 
     init?(ref: WorkspaceRef) {
         guard let root = ref.resolve() else { return nil }
@@ -45,7 +50,7 @@ final class Workspace: ObservableObject {
             deckURL = first
         } else {
             deckURL = root.appendingPathComponent("deck.md")
-            try? Templates.blank(theme: "default").data(using: .utf8)?.write(to: deckURL, options: .atomic)
+            try? deckURL.writeText(Templates.blank(theme: "default"))
         }
         let themes = Workspace.findThemes(in: root)
         self.decks = Workspace.findDecks(in: root)
@@ -53,15 +58,18 @@ final class Workspace: ObservableObject {
         self.currentFileURL = deckURL
         self.themeFiles = themes
 
-        let text = (try? String(contentsOf: deckURL, encoding: .utf8)) ?? ""
-        let themeCSS = themes.map { (try? String(contentsOf: $0.url, encoding: .utf8)) ?? "" }
-        deck = DeckSession(fileURL: deckURL, text: text, extraThemes: themeCSS)
-        deck.assetRoot = root
-        editors[deckURL] = deck.editor
+        deck = Self.loadDeck(deckURL, themes: themes.map { $0.url.readText() }, root: root)
+        adopt(deck.editor, for: deckURL)
         RecentWorkspaces.add(ref)
+        // Flush pending autosaves on quit (and on relaunch for a language change).
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.saveAll() }
+        }
     }
 
     deinit {
+        if let terminateObserver { NotificationCenter.default.removeObserver(terminateObserver) }
         if scoped { root.stopAccessingSecurityScopedResource() }
     }
 
@@ -78,8 +86,7 @@ final class Workspace: ObservableObject {
 
     func open(_ url: URL) {
         showThemePrompt = false
-        let ext = url.pathExtension.lowercased()
-        if ext == "md" || ext == "markdown" {
+        if url.isMarkdownFile {
             setActiveDeck(url)
         } else if FileNode(url: url).isTextEditable {
             ensureEditor(for: url)
@@ -92,31 +99,40 @@ final class Workspace: ObservableObject {
 
     private func ensureEditor(for url: URL) {
         guard editors[url] == nil else { return }
-        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        let ext = url.pathExtension.lowercased()
-        let lang: EditorController.Language = ext == "css" ? .css
-            : (ext == "md" || ext == "markdown" ? .markdown : .plain)
-        let editor = EditorController(text: text, language: lang)
-        editor.onTextChange = { [weak self] text in self?.fileEdited(url, text, isCSS: ext == "css") }
+        let language: EditorController.Language = url.isCSSFile ? .css : (url.isMarkdownFile ? .markdown : .plain)
+        let editor = EditorController(text: url.readText(), language: language)
+        adopt(editor, for: url)
+    }
+
+    /// Tracks `editor` as the one for `url`, saving the workspace on `:w`.
+    private func adopt(_ editor: EditorController, for url: URL) {
+        if editor !== deck.editor {
+            editor.onTextChange = { [weak self] text in self?.fileEdited(url, text, isCSS: url.isCSSFile) }
+        }
         editors[url] = editor
+        editor.onSave = { [weak self] in self?.saveAndCompile() }
+    }
+
+    private static func loadDeck(_ url: URL, themes: [String], root: URL) -> DeckSession {
+        let session = DeckSession(fileURL: url, text: url.readText(), extraThemes: themes)
+        session.assetRoot = root
+        return session
     }
 
     private func setActiveDeck(_ url: URL) {
         if url == deckURL { currentFileURL = url; return }
-        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        let newDeck = DeckSession(fileURL: url, text: text, extraThemes: currentThemeCSS())
-        newDeck.assetRoot = root
+        let newDeck = Self.loadDeck(url, themes: currentThemeCSS(), root: root)
         editors[deckURL] = nil
         deck = newDeck
         deckURL = url
         currentFileURL = url
-        editors[url] = newDeck.editor
+        adopt(newDeck.editor, for: url)
     }
 
     private func fileEdited(_ url: URL, _ text: String, isCSS: Bool) {
         scheduleSave(url, text)
         if isCSS {
-            // A live theme edit: feed the freshest CSS to the deck and re-render.
+            // Keep unsaved CSS available for the next compile.
             deck.extraThemes = currentThemeCSS()
         }
     }
@@ -126,17 +142,29 @@ final class Workspace: ObservableObject {
         saveTasks[url] = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
-            try? text.data(using: .utf8)?.write(to: url, options: .atomic)
+            try? url.writeText(text)
             self?.saveTasks[url] = nil
         }
+    }
+
+    /// Only an explicit save (⌘S or Vim :w) refreshes the preview.
+    func saveAndCompile() {
+        saveAll()
+        deck.compile()
     }
 
     /// Writes every open file immediately (⌘S, app termination).
     func saveAll() {
         deck.saveNow()
         for (url, editor) in editors where url != deckURL {
-            try? editor.text.data(using: .utf8)?.write(to: url, options: .atomic)
+            try? url.writeText(editor.text)
         }
+    }
+
+    /// Switches the sidebar and remembers the choice.
+    func showSidebar(_ mode: SidebarMode) {
+        sidebarMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: Pref.sidebarMode)
     }
 
     // MARK: Editor-pane shortcuts (</> and brush)
@@ -166,12 +194,12 @@ final class Workspace: ObservableObject {
 
         @import '\(builtin)';
 
-        /* 여기에 \(name) 커스텀 스타일을 작성하세요. */
+        /* \(String(localized: "Write your \(name) custom styles here.")) */
         section {
 
         }
         """
-        try? css.data(using: .utf8)?.write(to: url, options: .atomic)
+        try? url.writeText(css)
         refreshThemes()
         deck.setGlobalDirective("theme", name)
         open(url)
@@ -185,20 +213,18 @@ final class Workspace: ObservableObject {
 
     private func currentThemeCSS() -> [String] {
         themeFiles.map { tf in
-            if let editor = editors[tf.url] { return editor.text }
-            return (try? String(contentsOf: tf.url, encoding: .utf8)) ?? ""
+            editors[tf.url]?.text ?? tf.url.readText()
         }
     }
 
     private func uniqueThemeName(baseName: String) -> String {
         let existing = Set(themeFiles.map(\.name))
-        if !existing.contains(baseName), !FileManager.default.fileExists(atPath: root.appendingPathComponent("\(baseName).css").path) {
-            return baseName
+        func taken(_ name: String) -> Bool {
+            existing.contains(name) || FileManager.default.fileExists(atPath: root.appendingPathComponent("\(name).css").path)
         }
+        if !taken(baseName) { return baseName }
         var i = 2
-        while existing.contains("\(baseName)-\(i)") || FileManager.default.fileExists(atPath: root.appendingPathComponent("\(baseName)-\(i).css").path) {
-            i += 1
-        }
+        while taken("\(baseName)-\(i)") { i += 1 }
         return "\(baseName)-\(i)"
     }
 
@@ -223,8 +249,7 @@ final class Workspace: ObservableObject {
         defer { if accessing { sourceURL.stopAccessingSecurityScopedResource() } }
 
         let target: URL
-        let rootPath = root.standardizedFileURL.path
-        if sourceURL.standardizedFileURL.path.hasPrefix(rootPath + "/") {
+        if sourceURL.isInside(root) {
             target = sourceURL // already in the workspace: reference it in place
         } else {
             guard let dir = assetsDirectory() else { return false }
@@ -256,8 +281,8 @@ final class Workspace: ObservableObject {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.image]
-        panel.prompt = "추가"
-        panel.message = "덱에 추가할 이미지를 선택하세요"
+        panel.prompt = String(localized: "Add")
+        panel.message = String(localized: "Choose images to add to the deck")
         guard panel.runModal() == .OK else { return }
         for url in panel.urls { insertImage(from: url) }
     }
@@ -287,7 +312,7 @@ final class Workspace: ObservableObject {
     private func insertImageTag(for assetURL: URL) {
         showDeckFile()
         let rel = Workspace.relativePath(from: deckURL.deletingLastPathComponent(), to: assetURL)
-        deck.editor.insertAtCaret("![](\(rel))", actionName: "이미지 삽입")
+        deck.editor.insertAtCaret("![](\(rel))", actionName: String(localized: "Insert Image"))
         bumpTree()
     }
 
@@ -303,6 +328,90 @@ final class Workspace: ObservableObject {
 
     // MARK: Tree
 
+    struct Entry: Identifiable {
+        let node: FileNode
+        let depth: Int
+        var id: URL { node.url }
+    }
+
+    var visibleFiles: [Entry] {
+        var entries: [Entry] = []
+        func visit(_ folder: FileNode, depth: Int) {
+            for node in folder.children ?? [] {
+                entries.append(Entry(node: node, depth: depth))
+                if node.isDirectory && expandedFolders.contains(node.url) {
+                    visit(node, depth: depth + 1)
+                }
+            }
+        }
+        visit(rootNode, depth: 0)
+        return entries
+    }
+
+    func toggleFolder(_ folder: URL) {
+        if !expandedFolders.insert(folder).inserted { expandedFolders.remove(folder) }
+    }
+
+    private func destination(for source: URL, in folder: URL) throws -> URL {
+        let base = root.resolvingSymlinksInPath()
+        let target = folder.resolvingSymlinksInPath()
+        guard source.isFileURL, folder.isFileURL,
+              target.path == base.path || target.isInside(base),
+              try target.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true,
+              try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        else { throw CocoaError(.fileWriteNoPermission) }
+        return folder.appendingPathComponent(source.lastPathComponent, isDirectory: false)
+    }
+
+    /// Finder drops are copies, even when Finder points into this workspace.
+    func copyFiles(_ sources: [URL], into folder: URL) async {
+        var failures: [String] = []
+        var copied = false
+        for source in sources {
+            let scoped = source.startAccessingSecurityScopedResource()
+            defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+            do {
+                let dest = try destination(for: source, in: folder)
+                try await Task.detached(priority: .userInitiated) {
+                    try FileManager.default.copyItem(at: source, to: dest)
+                }.value
+                copied = true
+            } catch {
+                failures.append("\(source.lastPathComponent) — \(error.localizedDescription)")
+            }
+        }
+        if copied { revealTransfer(in: folder) }
+        if !failures.isEmpty { fileTransferError = failures.joined(separator: "\n") }
+    }
+
+    /// Keep the editor, caret and undo history. A pending deck save reads
+    /// deck.fileURL at execution time, but other editors capture their URL.
+    func moveFile(_ source: URL, into folder: URL) throws {
+        guard source.isInside(root), source.resolvingSymlinksInPath().isInside(root.resolvingSymlinksInPath())
+        else { throw CocoaError(.fileWriteNoPermission) }
+        let dest = try destination(for: source, in: folder)
+        guard source.standardizedFileURL != dest.standardizedFileURL else { return }
+        try FileManager.default.moveItem(at: source, to: dest)
+        if source == deckURL {
+            deck.fileURL = dest
+            deckURL = dest
+        }
+        if currentFileURL == source { currentFileURL = dest }
+        if let editor = editors.removeValue(forKey: source) {
+            adopt(editor, for: dest)
+            if let pending = saveTasks.removeValue(forKey: source) {
+                pending.cancel()
+                scheduleSave(dest, editor.text)
+            }
+        }
+        revealTransfer(in: folder)
+    }
+
+    private func revealTransfer(in folder: URL) {
+        if folder != root { expandedFolders.insert(folder) }
+        refreshThemes()
+    }
+
     func bumpTree() {
         decks = Workspace.findDecks(in: root)
         treeVersion += 1
@@ -311,27 +420,23 @@ final class Workspace: ObservableObject {
     // MARK: Scanning
 
     private static func findDecks(in root: URL) -> [URL] {
-        allFiles(in: root).filter { ["md", "markdown"].contains($0.pathExtension.lowercased()) }
+        allFiles(in: root).filter(\.isMarkdownFile)
     }
 
     private static func findThemes(in root: URL) -> [ThemeFile] {
         allFiles(in: root)
-            .filter { $0.pathExtension.lowercased() == "css" }
-            .compactMap { url in
-                guard let text = try? String(contentsOf: url, encoding: .utf8),
-                      let name = themeName(in: text) else { return nil }
-                return ThemeFile(name: name, url: url)
-            }
+            .filter(\.isCSSFile)
+            .compactMap { url in themeName(in: url.readText()).map { ThemeFile(name: $0, url: url) } }
     }
 
     /// Folder names that never hold deck content and would only slow the scan.
-    private static let ignoredDirectories: Set<String> = [
+    nonisolated private static let ignoredDirectories: Set<String> = [
         "node_modules", ".git", ".build", "build", "DerivedData", ".next", "dist", "out", ".venv",
     ]
 
     /// Every regular file in the workspace, recursively, depth-first and sorted
     /// by path so decks and themes in subfolders are found too.
-    private static func allFiles(in root: URL) -> [URL] {
+    nonisolated private static func allFiles(in root: URL) -> [URL] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey]
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: keys,
@@ -355,24 +460,10 @@ final class Workspace: ObservableObject {
     }
 
     /// Theme CSS found recursively under a folder, for the headless export,
-    /// which has no `Workspace`. Mirrors the in-app recursive theme scan, so a
-    /// theme in a subfolder (e.g. `themes/`) is included rather than dropped.
+    /// which has no `Workspace`. Uses the in-app scan, so a theme in a
+    /// subfolder (e.g. `themes/`) is included rather than dropped.
     nonisolated static func themeCSS(in root: URL) -> [String] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey]
-        guard let enumerator = FileManager.default.enumerator(
-            at: root, includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-        var result: [String] = []
-        for case let url as URL in enumerator {
-            let values = try? url.resourceValues(forKeys: Set(keys))
-            if values?.isDirectory == true {
-                if ignoredDirectories.contains(url.lastPathComponent) { enumerator.skipDescendants() }
-            } else if values?.isRegularFile == true, url.pathExtension.lowercased() == "css",
-                      let css = try? String(contentsOf: url, encoding: .utf8), themeName(in: css) != nil {
-                result.append(css)
-            }
-        }
-        return result
+        allFiles(in: root).filter(\.isCSSFile).map { $0.readText() }.filter { themeName(in: $0) != nil }
     }
 
     nonisolated static func themeName(in css: String) -> String? {

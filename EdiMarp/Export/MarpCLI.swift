@@ -14,11 +14,11 @@ enum MarpCLI {
         var errorDescription: String? {
             switch self {
             case .marpNotFound:
-                "marp-cli를 찾을 수 없습니다. `npm i -g @marp-team/marp-cli` 로 설치하거나 앱에 동봉해야 합니다."
+                String(localized: "marp-cli wasn’t found. Install it with `npm i -g @marp-team/marp-cli`.")
             case .chromeNotFound:
-                "PDF 렌더링에 필요한 Chrome을 찾을 수 없습니다. Google Chrome을 설치해 주세요."
+                String(localized: "Google Chrome wasn’t found.")
             case .failed(let message):
-                "PDF 변환에 실패했습니다.\n\(message)"
+                String(localized: "PDF conversion failed.\n\(message)")
             }
         }
     }
@@ -26,33 +26,27 @@ enum MarpCLI {
     /// The `marp` executable: an explicit override from Settings first, then a
     /// copy bundled in the app (for distribution), then Homebrew / npm global.
     static func findMarp() -> URL? {
-        let override = UserDefaults.standard.string(forKey: Pref.marpPath) ?? ""
-        if !override.isEmpty, FileManager.default.isExecutableFile(atPath: override) {
-            return URL(fileURLWithPath: override)
-        }
-        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("marp-cli/marp"),
-           FileManager.default.isExecutableFile(atPath: bundled.path) {
-            return bundled
-        }
-        let candidates = [
+        let bundled = Bundle.main.resourceURL?.appendingPathComponent("marp-cli/marp").path
+        return locate(override: Pref.marpPath, then: [bundled].compactMap { $0 } + [
             "/opt/homebrew/bin/marp",
             "/usr/local/bin/marp",
             "/opt/homebrew/lib/node_modules/@marp-team/marp-cli/marp-cli.js",
-        ]
-        return candidates.lazy.map(URL.init(fileURLWithPath:)).first { FileManager.default.isExecutableFile(atPath: $0.path) }
+        ], where: FileManager.default.isExecutableFile(atPath:))
     }
 
     static func findChrome() -> URL? {
-        let override = UserDefaults.standard.string(forKey: Pref.chromePath) ?? ""
-        if !override.isEmpty, FileManager.default.fileExists(atPath: override) {
-            return URL(fileURLWithPath: override)
-        }
-        let candidates = [
+        locate(override: Pref.chromePath, then: [
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
             "/Applications/Chromium.app/Contents/MacOS/Chromium",
             "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        ]
-        return candidates.lazy.map(URL.init(fileURLWithPath:)).first { FileManager.default.fileExists(atPath: $0.path) }
+        ], where: FileManager.default.fileExists(atPath:))
+    }
+
+    /// The path set in Settings under `key` if it passes `usable`, else the
+    /// first of `paths` that does.
+    private static func locate(override key: String, then paths: [String], where usable: (String) -> Bool) -> URL? {
+        let override = UserDefaults.standard.string(forKey: key) ?? ""
+        return ([override] + paths).first { !$0.isEmpty && usable($0) }.map(URL.init(fileURLWithPath:))
     }
 
     /// Converts `source` to a PDF at `output`. The markdown is written to a
@@ -65,7 +59,7 @@ enum MarpCLI {
 
         let directory = deckURL.deletingLastPathComponent()
         let tempURL = directory.appendingPathComponent(".ediexport-\(UUID().uuidString).md")
-        try source.data(using: .utf8)?.write(to: tempURL)
+        try tempURL.writeText(source)
         defer { try? FileManager.default.removeItem(at: tempURL) }
 
         var arguments = [tempURL.path, "--pdf", "--allow-local-files", "--no-config-file", "-o", output.path]
@@ -97,7 +91,7 @@ enum MarpCLI {
                     continuation.resume()
                 } else {
                     let data = errorPipe.fileHandleForReading.readDataToEndOfFile()
-                    let message = String(data: data, encoding: .utf8) ?? "알 수 없는 오류 (코드 \(finished.terminationStatus))"
+                    let message = String(data: data, encoding: .utf8) ?? String(localized: "Unknown error (code \(finished.terminationStatus))")
                     continuation.resume(throwing: MarpError.failed(message))
                 }
             }

@@ -11,25 +11,25 @@ struct DeckToolbar: ToolbarContent {
             Button {
                 deck.insertSlide()
             } label: {
-                Label("새 슬라이드", systemImage: "plus.rectangle.on.rectangle")
+                Label("New Slide", systemImage: "plus.rectangle.on.rectangle")
             }
-            .help("현재 슬라이드 아래에 새 슬라이드 (⌘⏎)")
+            .help("New Slide (⌘⏎)")
 
             Button {
                 workspace.importImagesViaPanel()
             } label: {
-                Label("이미지 추가", systemImage: "photo.badge.plus")
+                Label("Add Images", systemImage: "photo.badge.plus")
             }
-            .help("이미지를 워크스페이스로 복사하고 덱에 삽입")
+            .help("Add Images (⌃⌘I)")
 
             Button {
                 deck.toggleComment()
             } label: {
-                Label("주석 토글", systemImage: "text.bubble")
+                Label("Toggle Comment", systemImage: "text.bubble")
             }
-            .help("선택 영역 또는 현재 줄을 주석 처리/해제 (⌘/)")
+            .help("Toggle Comment (⌘/)")
 
-            Picker("레이아웃", selection: Binding(
+            Picker("Layout", selection: Binding(
                 get: { deck.layout },
                 set: { deck.layout = $0 }
             )) {
@@ -38,66 +38,57 @@ struct DeckToolbar: ToolbarContent {
                 }
             }
             .pickerStyle(.segmented)
-            .help("편집기 · 분할 · 미리보기 (⌘1 · ⌘2 · ⌘3)")
+            .help("Editor · Split · Preview (⌘1 · ⌘2 · ⌘3)")
 
             Toggle(isOn: Binding(
-                get: { deck.previewMode == .grid },
-                set: { deck.previewMode = $0 ? .grid : .focus }
+                get: { deck.showsGrid },
+                set: { deck.showsGrid = $0 }
             )) {
-                Label("격자", systemImage: "square.grid.2x2")
+                Label("Grid", systemImage: "square.grid.2x2")
             }
-            .help("슬라이드를 한눈에 (⌥⌘G)")
+            .help("Slide Grid (⌥⌘G)")
 
             Menu {
-                Picker("테마", selection: Binding(
-                    get: { deck.deck.theme },
-                    set: { deck.setGlobalDirective("theme", $0) }
-                )) {
-                    Section("내장") {
-                        ForEach(ThemeCatalog.all) { theme in
-                            Text(theme.label).tag(theme.name)
-                        }
-                    }
-                    if !workspace.themeFiles.isEmpty {
-                        Section("워크스페이스") {
-                            ForEach(workspace.themeFiles) { file in
-                                Text(file.name).tag(file.name)
-                            }
-                        }
-                    }
-                }
-                .pickerStyle(.inline)
+                ThemePicker(session: deck)
+                    .pickerStyle(.inline)
             } label: {
-                Label("테마", systemImage: "paintpalette")
+                Label("Theme", systemImage: "paintpalette")
             }
-            .help("덱 테마")
+            .help("Theme")
         }
 
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
-                PresenterController.shared.start(deck, at: deck.activeSlide)
-                openWindow(id: PresenterController.windowID)
+                deck.compile()
             } label: {
-                Label("발표", systemImage: "play.fill")
+                Label("Compile", systemImage: "hammer.fill")
+                    .labelStyle(.titleAndIcon)
             }
-            .help("발표 시작 (⌥⌘P)")
+            .help("Compile Preview (⌘R)")
+
+            Button {
+                PresenterController.shared.present(deck, at: deck.activeSlide, using: openWindow)
+            } label: {
+                Label("Present", systemImage: "play.fill")
+            }
+            .help("Start Presenting (⌥⌘P)")
 
             Menu {
-                Button("HTML로 내보내기…") { Exporter.exportHTML(deck) }
-                Button("PDF로 내보내기…") { Exporter.exportPDF(deck) }
+                Button("Export as HTML…") { Exporter.exportHTML(deck) }
+                Button("Export as PDF…") { Exporter.exportPDF(deck) }
                 Divider()
-                Button("프린트…") { Exporter.printDeck(deck) }
+                Button("Print…") { Exporter.printDeck(deck) }
             } label: {
-                Label("내보내기", systemImage: "square.and.arrow.up")
+                Label("Export", systemImage: "square.and.arrow.up")
             }
-            .help("HTML · PDF 내보내기")
+            .help("Export")
 
             Button {
                 deck.inspectorShown.toggle()
             } label: {
-                Label("인스펙터", systemImage: "sidebar.trailing")
+                Label("Inspector", systemImage: "sidebar.trailing")
             }
-            .help("인스펙터 (⌥⌘I)")
+            .help("Inspector (⌥⌘I)")
         }
     }
 }

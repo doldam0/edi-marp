@@ -12,7 +12,7 @@ final class DeckSession: ObservableObject {
         case editor, split, preview
         var id: String { rawValue }
         var title: String {
-            switch self { case .editor: "편집기"; case .split: "분할"; case .preview: "미리보기" }
+            switch self { case .editor: String(localized: "Editor"); case .split: String(localized: "Split"); case .preview: String(localized: "Preview") }
         }
         var symbol: String {
             switch self {
@@ -26,11 +26,11 @@ final class DeckSession: ObservableObject {
     enum PreviewMode: String { case focus, grid }
     enum Caret { case start, end }
 
-    let fileURL: URL
+    @Published var fileURL: URL
     let editor: EditorController
 
-    /// Workspace theme CSS passed to the engine; re-renders when it changes.
-    var extraThemes: [String] { didSet { if extraThemes != oldValue { scheduleRender() } } }
+    /// Workspace theme CSS passed to the engine; compiled together with the current source.
+    var extraThemes: [String] { didSet { if extraThemes != oldValue { invalidatePreview() } } }
 
     /// `/* @theme name */` names declared by the workspace theme CSS, for the
     /// theme pickers so a deck using a workspace theme shows a matching option.
@@ -44,6 +44,9 @@ final class DeckSession: ObservableObject {
     @Published private(set) var render: RenderResult?
     @Published private(set) var renderError: String?
     @Published private(set) var isRendering = false
+    @Published private(set) var needsCompile = true
+    @Published private(set) var previewIndex = 0
+    @Published private(set) var wordCount: Int
     @Published private(set) var activeSlide = 0
     @Published private(set) var cursorLine = 0
     @Published private(set) var isDirty = false
@@ -58,6 +61,7 @@ final class DeckSession: ObservableObject {
         didSet { UserDefaults.standard.set(inspectorShown, forKey: Pref.inspector) }
     }
 
+    private var revision = 0
     private var renderTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var reloadObserver: NSObjectProtocol?
@@ -66,7 +70,9 @@ final class DeckSession: ObservableObject {
         self.fileURL = fileURL
         self.extraThemes = extraThemes
         let defaults = UserDefaults.standard
-        deck = Deck(parsing: text)
+        let initial = Deck(parsing: text)
+        deck = initial
+        wordCount = initial.wordCount
         editor = EditorController(text: text, language: .markdown)
         layout = Layout(rawValue: defaults.string(forKey: Pref.layout) ?? "") ?? .split
         previewMode = PreviewMode(rawValue: defaults.string(forKey: Pref.previewMode) ?? "") ?? .focus
@@ -78,10 +84,10 @@ final class DeckSession: ObservableObject {
 
         reloadObserver = NotificationCenter.default.addObserver(
             forName: MarpEngine.didReloadNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.scheduleRender(delay: .milliseconds(100)) }
+                MainActor.assumeIsolated { self?.invalidatePreview() }
         }
 
-        scheduleRender(delay: .zero)
+        compile()
     }
 
     deinit {
@@ -91,27 +97,34 @@ final class DeckSession: ObservableObject {
     // MARK: Derived
 
     var slideCount: Int { deck.slideCount }
-    var activeSlideModel: Slide? { deck.slides.indices.contains(activeSlide) ? deck.slides[activeSlide] : nil }
+    var activeSlideModel: Slide? { deck.slides[safe: activeSlide] }
     var aspect: Double { render?.aspect ?? 16 / 9 }
     var title: String { fileURL.deletingPathExtension().lastPathComponent }
 
-    func svg(for index: Int) -> String? {
-        guard let render, render.slides.indices.contains(index) else { return nil }
-        return render.slides[index]
+    func svg(for index: Int) -> String? { render?.slides[safe: index] }
+    func notes(for index: Int) -> [String] { render?.notes[safe: index] ?? [] }
+
+    /// The slide grid instead of one slide, as a toggle.
+    var showsGrid: Bool {
+        get { previewMode == .grid }
+        set { previewMode = newValue ? .grid : .focus }
     }
 
-    func notes(for index: Int) -> [String] {
-        guard let render, render.notes.indices.contains(index) else { return [] }
-        return render.notes[index]
+    /// Whether the active slide has class `name`, as a toggle.
+    func classToggle(_ name: String) -> Binding<Bool> {
+        Binding(
+            get: { self.activeSlideModel?.classes.contains(name) ?? false },
+            set: { _ in self.toggleClass(name) }
+        )
     }
 
     // MARK: Text flow
 
     private func textChanged(_ text: String) {
+        invalidatePreview()
         deck = Deck(parsing: text)
         editor.deck = deck
         caretMoved(to: editor.caretOffset)
-        scheduleRender()
         scheduleSave(text)
     }
 
@@ -138,22 +151,45 @@ final class DeckSession: ObservableObject {
         if slide != activeSlide {
             activeSlide = slide
             editor.activeSlide = slide
+            if !needsCompile { previewIndex = min(slide, max(0, previewCount - 1)) }
         }
     }
 
-    func scheduleRender(delay: Duration = .milliseconds(60)) {
+    // MARK: Manual preview
+
+    var previewCount: Int { render?.slides.count ?? 0 }
+
+    // After an edit even the slide numbers and source line mappings may be stale.
+    func selectPreviewSlide(_ index: Int) {
+        guard (0..<previewCount).contains(index) else { return }
+        previewIndex = index
+        if !needsCompile { selectSlide(index) }
+    }
+
+    private func invalidatePreview() {
+        revision += 1
+        if !needsCompile { needsCompile = true }
+    }
+
+    /// Keep the last successful snapshot visible while compiling. Edits during
+    /// compilation belong to the next request, even if autosave already ran.
+    func compile() {
         renderTask?.cancel()
         let source = deck.source
         let themes = extraThemes
+        let requested = revision
+        let index = activeSlide
         isRendering = true
+        renderError = nil
         renderTask = Task { [weak self] in
-            if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
             do {
                 let result = try await MarpEngine.shared.render(source, extraThemes: themes)
                 guard !Task.isCancelled, let self else { return }
                 self.render = result
-                self.renderError = nil
+                self.needsCompile = requested != self.revision
+                let target = self.needsCompile ? index : self.activeSlide
+                self.previewIndex = min(target, max(0, result.slides.count - 1))
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.renderError = error.localizedDescription
@@ -163,22 +199,32 @@ final class DeckSession: ObservableObject {
         }
     }
 
+    func preparePresentation() async -> Bool {
+        if needsCompile && !isRendering { compile() }
+        await renderTask?.value
+        return !needsCompile && !isRendering && previewCount > 0
+    }
+
     // MARK: Saving
 
     private func scheduleSave(_ text: String) {
-        isDirty = true
+        if !isDirty { isDirty = true }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, let self else { return }
             self.saveNow(text)
+            // Count once after the typing burst, away from the UI thread.
+            let snapshot = self.deck
+            let count = await Task.detached(priority: .utility) { snapshot.wordCount }.value
+            if !Task.isCancelled && count != self.wordCount { self.wordCount = count }
         }
     }
 
     func saveNow(_ text: String? = nil) {
         let text = text ?? editor.text
         do {
-            try text.data(using: .utf8)?.write(to: fileURL, options: .atomic)
+            try fileURL.writeText(text)
             isDirty = false
         } catch {
             Diag.log("save failed: \(error)")
@@ -195,6 +241,8 @@ final class DeckSession: ObservableObject {
         let slide = deck.slides[index]
         let offset = caret == .start ? slide.trimmedRange.location : NSMaxRange(slide.trimmedRange)
         activeSlide = index
+        editor.activeSlide = index
+        if !needsCompile && index < previewCount { previewIndex = index }
         editor.moveCaret(to: offset, focus: focusEditor)
     }
 
@@ -219,19 +267,19 @@ final class DeckSession: ObservableObject {
 
     func insertSlide() {
         let index = activeSlide + 1
-        apply("새 슬라이드") { Transforms.insertSlide($0, at: index) }
+        apply(String(localized: "New Slide")) { Transforms.insertSlide($0, at: index) }
         selectSlide(min(index, slideCount - 1), focusEditor: true, caret: .end)
     }
 
     func duplicateSlide() {
         let index = activeSlide
-        apply("슬라이드 복제") { Transforms.duplicateSlide($0, index) }
+        apply(String(localized: "Duplicate Slide")) { Transforms.duplicateSlide($0, index) }
         selectSlide(index + 1)
     }
 
     func deleteSlide(_ index: Int? = nil) {
         let index = index ?? activeSlide
-        apply("슬라이드 삭제") { Transforms.deleteSlide($0, index) }
+        apply(String(localized: "Delete Slide")) { Transforms.deleteSlide($0, index) }
         selectSlide(min(index, slideCount - 1))
     }
 
@@ -241,26 +289,26 @@ final class DeckSession: ObservableObject {
 
     func moveSlide(from: Int, to: Int) {
         guard deck.slides.indices.contains(to), from != to else { return }
-        apply("슬라이드 이동") { Transforms.moveSlide($0, from: from, to: to) }
+        apply(String(localized: "Move Slide")) { Transforms.moveSlide($0, from: from, to: to) }
         selectSlide(to)
     }
 
     func toggleClass(_ name: String) {
         let index = activeSlide
-        apply("\(name) 전환") { Transforms.toggleClass($0, slide: index, name: name) }
+        apply(String(localized: "Toggle \(name)")) { Transforms.toggleClass($0, slide: index, name: name) }
     }
 
     func setSlideDirective(_ key: String, _ value: String?) {
         let index = activeSlide
-        apply(value == nil ? "\(key) 제거" : "\(key) 설정") { Transforms.setSlideDirective($0, slide: index, key: key, value: value) }
+        apply(value == nil ? String(localized: "Remove \(key)") : String(localized: "Set \(key)")) { Transforms.setSlideDirective($0, slide: index, key: key, value: value) }
     }
 
     func setGlobalDirective(_ key: String, _ value: String?) {
-        apply("\(key) 설정") { Transforms.setGlobalDirective($0, key: key, value: value) }
+        apply(String(localized: "Set \(key)")) { Transforms.setGlobalDirective($0, key: key, value: value) }
     }
 
     func insertSnippet(_ snippet: Snippet) {
-        editor.insertAtCaret(snippet.text, actionName: "\(snippet.title) 삽입")
+        editor.insertAtCaret(snippet.text, actionName: String(localized: "Insert \(snippet.title)"))
     }
 
     /// Toggles a Marp `<!-- … -->` comment on the selection, or the current line
@@ -271,8 +319,8 @@ final class DeckSession: ObservableObject {
     }
 
     /// Bold / italic the selection or the word at the caret (⌘B / ⌘I).
-    func toggleBold() { editor.toggleInlineWrap("**", actionName: "굵게") }
-    func toggleItalic() { editor.toggleInlineWrap("*", actionName: "기울임") }
+    func toggleBold() { editor.toggleInlineWrap("**", actionName: String(localized: "Bold")) }
+    func toggleItalic() { editor.toggleInlineWrap("*", actionName: String(localized: "Italic")) }
 }
 
 extension Collection {

@@ -3,36 +3,8 @@ import AppKit
 /// Lightweight regex highlighting for Marp markdown. Runs over the whole
 /// storage (decks are small) inside `didProcessEditing`, attributes only.
 final class MarkdownHighlighter: SyntaxHighlighter {
-    private struct Rule {
-        let regex: NSRegularExpression
-        let group: Int
-        let attributes: () -> [NSAttributedString.Key: Any]
-    }
-
     private static func re(_ p: String, _ opts: NSRegularExpression.Options = [.anchorsMatchLines]) -> NSRegularExpression {
-        try! NSRegularExpression(pattern: p, options: opts)
-    }
-
-    private let rules: [Rule]
-    var font: NSFont
-    var boldFont: NSFont
-    var italicFont: NSFont
-
-    init(font: NSFont) {
-        self.font = font
-        boldFont = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
-        italicFont = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
-        rules = []
-    }
-
-    func update(font: NSFont) {
-        self.font = font
-        boldFont = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
-        italicFont = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
-    }
-
-    var baseAttributes: [NSAttributedString.Key: Any] {
-        [.font: font, .foregroundColor: NSColor.textColor]
+        regex(p, opts)
     }
 
     private static let frontmatter = re(#"\A---\n[\s\S]*?\n(?:---|\.\.\.)(?=\n|\z)"#, [])
@@ -49,14 +21,10 @@ final class MarkdownHighlighter: SyntaxHighlighter {
     private static let quote = re(#"^ {0,3}> ?.*$"#)
     private static let math = re(#"^\$\$[\s\S]*?^\$\$"#)
 
-    func highlight(_ storage: NSTextStorage, in range: NSRange) {
-        storage.setAttributes(baseAttributes, range: range)
-
+    override func highlight(_ storage: NSTextStorage, in range: NSRange) {
+        super.highlight(storage, in: range)
         func apply(_ regex: NSRegularExpression, group: Int = 0, _ attrs: [NSAttributedString.Key: Any]) {
-            regex.enumerateMatches(in: storage.string, options: [], range: range) { m, _, _ in
-                guard let m, m.range(at: group).location != NSNotFound else { return }
-                storage.addAttributes(attrs, range: m.range(at: group))
-            }
+            paint(storage, regex, group: group, in: range, attrs)
         }
 
         let secondary = NSColor.secondaryLabelColor

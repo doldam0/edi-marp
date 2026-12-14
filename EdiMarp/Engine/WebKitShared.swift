@@ -15,6 +15,26 @@ enum WebKitShared {
     }
 }
 
+/// Holds callers until a web view's page has loaded.
+@MainActor
+final class ReadyGate {
+    private(set) var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
+    }
+
+    func close() { isOpen = false }
+}
+
 /// Forwards script messages without retaining the web view (WebKit retains
 /// its handlers strongly, which would otherwise leak every view).
 final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
@@ -39,10 +59,9 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
     var assetRoot: URL?
 
     private let assetHandler = AssetSchemeHandler()
-    private var ready = false
+    private let ready = ReadyGate()
     private var pending: (css: String, svg: String, interactive: Bool)?
     private var last: (css: String, svg: String, interactive: Bool)?
-    private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
     init() {
         let config = WebKitShared.configuration()
@@ -68,10 +87,16 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
         passthrough ? nil : super.hitTest(point)
     }
 
-    /// Rewrites relative image paths to the asset scheme when a workspace root
-    /// is set, so the slide can show images stored beside the deck.
+    /// Remember the last asset rewrite for this slide view.
+    private var cachedAssets: (source: String, rewritten: String)?
+
     private func prepared(_ svg: String) -> String {
-        assetRoot != nil ? AssetRewriter.toScheme(svg) : svg
+        guard assetRoot != nil else { return svg }
+        // SwiftUI may update every visible thumbnail when only the editor changed.
+        if let cachedAssets, cachedAssets.source == svg { return cachedAssets.rewritten }
+        let rewritten = AssetRewriter.toScheme(svg)
+        cachedAssets = (svg, rewritten)
+        return rewritten
     }
 
     func update(css: String, rawSVG: String, interactive: Bool) {
@@ -79,7 +104,7 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
     }
 
     func update(css: String, svg: String, interactive: Bool) {
-        guard ready else { pending = (css, svg, interactive); return }
+        guard ready.isOpen else { pending = (css, svg, interactive); return }
         if let last, last.css == css, last.svg == svg, last.interactive == interactive { return }
         last = (css, svg, interactive)
         callAsyncJavaScript("window.edi.update(css, svg, interactive)",
@@ -89,8 +114,7 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
 
     /// Suspends until the shell page has loaded.
     func waitUntilReady() async {
-        if ready { return }
-        await withCheckedContinuation { readyWaiters.append($0) }
+        await ready.wait()
     }
 
     /// Sets the slide and returns once fonts and layout have settled (PDF capture).
@@ -106,9 +130,7 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         switch type {
         case "ready":
-            ready = true
-            readyWaiters.forEach { $0.resume() }
-            readyWaiters.removeAll()
+            ready.open()
             if let p = pending { pending = nil; update(css: p.css, svg: p.svg, interactive: p.interactive) }
         case "line":
             if let line = body["line"] as? Int { onLine?(line) } else if let d = body["line"] as? Double { onLine?(Int(d)) }

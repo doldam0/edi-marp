@@ -49,6 +49,8 @@ struct SlideCard: View {
                              assetRoot: session.assetRoot,
                              onLine: onLine, onClick: onClick, onDoubleClick: onDoubleClick)
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            } else if session.needsCompile || session.renderError != nil {
+                Image(systemName: "hammer").foregroundStyle(.secondary)
             } else {
                 ProgressView().controlSize(.small)
             }

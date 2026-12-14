@@ -7,6 +7,7 @@ enum Pref {
     static let defaultTheme = "defaultTheme"
     static let showGutter = "showGutter"
     static let spellCheck = "spellCheck"
+    static let vimMode = "vimMode"
     static let layout = "layout"
     static let previewMode = "previewMode"
     static let inspector = "inspectorShown"
@@ -23,6 +24,7 @@ enum Pref {
             defaultTheme: "default",
             showGutter: true,
             spellCheck: true,
+            vimMode: false,
             layout: "split",
             previewMode: "focus",
             inspector: false,

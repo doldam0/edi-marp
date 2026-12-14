@@ -4,21 +4,22 @@ import SwiftUI
 struct DeckCommands: Commands {
     @FocusedObject private var workspace: Workspace?
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(Pref.vimMode) private var vimMode = false
 
     private var deck: DeckSession? { workspace?.deck }
 
     var body: some Commands {
         // File: open / create workspaces, recents, save.
         CommandGroup(after: .newItem) {
-            Button("워크스페이스 열기…") {
+            Button("Open Workspace…") {
                 if let ref = WorkspaceActions.openPanel() { openWindow(value: ref) }
             }
             .keyboardShortcut("o", modifiers: .command)
-            Button("새 워크스페이스…") {
+            Button("New Workspace…") {
                 if let ref = WorkspaceActions.newPanel() { openWindow(value: ref) }
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
-            Menu("최근 워크스페이스") {
+            Menu("Recent Workspaces") {
                 ForEach(RecentWorkspaces.all()) { ref in
                     if let url = ref.displayURL {
                         Button(url.lastPathComponent) { openWindow(value: ref) }
@@ -27,19 +28,19 @@ struct DeckCommands: Commands {
             }
             .disabled(RecentWorkspaces.all().isEmpty)
             Divider()
-            Button("저장") { workspace?.saveAll() }
+            Button("Save") { workspace?.saveAndCompile() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(workspace == nil)
         }
 
         CommandGroup(replacing: .printItem) {
-            Button("프린트…") { if let deck { Exporter.printDeck(deck) } }
+            Button("Print…") { if let deck { Exporter.printDeck(deck) } }
                 .keyboardShortcut("p", modifiers: .command)
                 .disabled(deck == nil)
         }
 
         CommandGroup(replacing: .importExport) {
-            Menu("내보내기") {
+            Menu("Export") {
                 Button("HTML…") { if let deck { Exporter.exportHTML(deck) } }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                 Button("PDF…") { if let deck { Exporter.exportPDF(deck) } }
@@ -47,45 +48,45 @@ struct DeckCommands: Commands {
             .disabled(deck == nil)
         }
 
-        CommandMenu("슬라이드") {
+        CommandMenu("Slide") {
             Group {
-                Button("새 슬라이드") { deck?.insertSlide() }
+                Button("New Slide") { deck?.insertSlide() }
                     .keyboardShortcut(.return, modifiers: .command)
-                Button("슬라이드 복제") { deck?.duplicateSlide() }
+                Button("Duplicate Slide") { deck?.duplicateSlide() }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
-                Button("슬라이드 삭제") { deck?.deleteSlide() }
+                Button("Delete Slide") { deck?.deleteSlide() }
                     .keyboardShortcut(.delete, modifiers: [.command, .shift])
                 Divider()
-                Button("위로 이동") { deck?.moveSlide(by: -1) }
+                Button("Move Up") { deck?.moveSlide(by: -1) }
                     .keyboardShortcut(.upArrow, modifiers: [.command, .shift])
-                Button("아래로 이동") { deck?.moveSlide(by: 1) }
+                Button("Move Down") { deck?.moveSlide(by: 1) }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .shift])
                 Divider()
-                Button("이전 슬라이드") { deck?.previousSlide() }
+                Button("Previous Slide") { deck?.previousSlide() }
                     .keyboardShortcut(.upArrow, modifiers: [.command, .option])
-                Button("다음 슬라이드") { deck?.nextSlide() }
+                Button("Next Slide") { deck?.nextSlide() }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 Divider()
-                Toggle("리드 (lead)", isOn: classBinding("lead"))
+                Toggle("Lead", isOn: deck?.classToggle("lead") ?? .constant(false))
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                Toggle("반전 (invert)", isOn: classBinding("invert"))
+                Toggle("Invert", isOn: deck?.classToggle("invert") ?? .constant(false))
                     .keyboardShortcut("i", modifiers: [.command, .shift])
             }
             .disabled(deck == nil)
         }
 
-        CommandMenu("삽입") {
+        CommandMenu("Insert") {
             Button {
                 workspace?.importImagesViaPanel()
             } label: {
-                Label("이미지 추가…", systemImage: "photo.badge.plus")
+                Label("Add Images…", systemImage: "photo.badge.plus")
             }
             .keyboardShortcut("i", modifiers: [.command, .control])
             .disabled(workspace == nil)
             Button {
                 deck?.toggleComment()
             } label: {
-                Label("주석 토글", systemImage: "text.bubble")
+                Label("Toggle Comment", systemImage: "text.bubble")
             }
             .keyboardShortcut("/", modifiers: [.command])
             .disabled(deck == nil)
@@ -93,14 +94,14 @@ struct DeckCommands: Commands {
             Button {
                 deck?.toggleBold()
             } label: {
-                Label("굵게", systemImage: "bold")
+                Label("Bold", systemImage: "bold")
             }
             .keyboardShortcut("b", modifiers: [.command])
             .disabled(deck == nil)
             Button {
                 deck?.toggleItalic()
             } label: {
-                Label("기울임", systemImage: "italic")
+                Label("Italic", systemImage: "italic")
             }
             .keyboardShortcut("i", modifiers: [.command])
             .disabled(deck == nil)
@@ -117,51 +118,53 @@ struct DeckCommands: Commands {
 
         CommandGroup(after: .sidebar) {
             Divider()
-            Button("덱 마크다운 편집") { workspace?.showDeckFile() }
+            Button("Edit Deck Markdown") { workspace?.showDeckFile() }
                 .keyboardShortcut("1", modifiers: [.command, .option])
-            Button("테마 CSS 편집") { workspace?.showThemeFile() }
+            Button("Edit Theme CSS") { workspace?.showThemeFile() }
                 .keyboardShortcut("2", modifiers: [.command, .option])
-            Button("사이드바: 슬라이드 / 파일") {
-                if let ws = workspace {
-                    ws.sidebarMode = ws.sidebarMode == .slides ? .files : .slides
-                    UserDefaults.standard.set(ws.sidebarMode.rawValue, forKey: Pref.sidebarMode)
-                }
+            Toggle("Vim Mode", isOn: $vimMode)
+                .keyboardShortcut("v", modifiers: [.command, .option])
+            Button("Sidebar: Slides / Files") {
+                if let ws = workspace { ws.showSidebar(ws.sidebarMode == .slides ? .files : .slides) }
             }
             .keyboardShortcut("0", modifiers: .command)
             Divider()
-            Picker("레이아웃", selection: Binding(
+            Picker("Layout", selection: Binding(
                 get: { deck?.layout ?? .split },
                 set: { deck?.layout = $0 }
             )) {
-                Text("편집기만").tag(DeckSession.Layout.editor).keyboardShortcut("1", modifiers: .command)
-                Text("분할").tag(DeckSession.Layout.split).keyboardShortcut("2", modifiers: .command)
-                Text("미리보기만").tag(DeckSession.Layout.preview).keyboardShortcut("3", modifiers: .command)
+                Text("Editor Only").tag(DeckSession.Layout.editor).keyboardShortcut("1", modifiers: .command)
+                Text("Split").tag(DeckSession.Layout.split).keyboardShortcut("2", modifiers: .command)
+                Text("Preview Only").tag(DeckSession.Layout.preview).keyboardShortcut("3", modifiers: .command)
             }
             .pickerStyle(.inline)
             .disabled(deck == nil)
             Divider()
-            Toggle("슬라이드 격자", isOn: Binding(
-                get: { deck?.previewMode == .grid },
-                set: { deck?.previewMode = $0 ? .grid : .focus }
+            Toggle("Slide Grid", isOn: Binding(
+                get: { deck?.showsGrid ?? false },
+                set: { deck?.showsGrid = $0 }
             ))
             .keyboardShortcut("g", modifiers: [.command, .option])
             .disabled(deck == nil)
-            Toggle("인스펙터", isOn: Binding(
+            Toggle("Inspector", isOn: Binding(
                 get: { deck?.inspectorShown ?? false },
                 set: { deck?.inspectorShown = $0 }
             ))
             .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(deck == nil)
             Divider()
-            Button("엔진 다시 로드") { MarpEngine.shared.reload() }
+            Button("Compile") { deck?.compile() }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(deck == nil)
+            Button("Reload Engine") { MarpEngine.shared.reload() }
                 .keyboardShortcut("r", modifiers: [.command, .control])
         }
 
-        CommandMenu("발표") {
+        CommandMenu("Present") {
             Group {
-                Button("발표 시작") { present(from: 0) }
+                Button("Start Presenting") { present(from: 0) }
                     .keyboardShortcut("p", modifiers: [.command, .option])
-                Button("현재 슬라이드부터 발표") { present(from: deck?.activeSlide ?? 0) }
+                Button("Present from Current Slide") { present(from: deck?.activeSlide ?? 0) }
                     .keyboardShortcut("p", modifiers: [.command, .option, .shift])
             }
             .disabled(deck == nil)
@@ -170,14 +173,7 @@ struct DeckCommands: Commands {
 
     private func present(from index: Int) {
         guard let deck else { return }
-        PresenterController.shared.start(deck, at: index)
-        openWindow(id: PresenterController.windowID)
+        PresenterController.shared.present(deck, at: index, using: openWindow)
     }
 
-    private func classBinding(_ name: String) -> Binding<Bool> {
-        Binding(
-            get: { deck?.activeSlideModel?.classes.contains(name) ?? false },
-            set: { _ in deck?.toggleClass(name) }
-        )
-    }
 }
