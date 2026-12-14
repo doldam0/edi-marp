@@ -16,7 +16,7 @@ enum DebugScript {
         Task { await script(workspace) }
     }
 
-    /// `EDIMARP_DEBUG_POSE=grid,files,preview,editor,noinspector,slide=N,presenter,notes`
+    /// `EDIMARP_DEBUG_POSE=grid,files,slides,compact,zoom,zoomInFlight,preview,editor,noinspector,slide=N,presenter,notes`
     /// puts the window into a given state once it has settled, for screenshots.
     private static var posed = false
     private static func pose(_ workspace: Workspace, present: @escaping () -> Void) {
@@ -29,6 +29,19 @@ enum DebugScript {
                 switch step {
                 case "grid": s.previewMode = .grid
                 case "files": workspace.sidebarMode = .files
+                case "slides": workspace.sidebarMode = .slides
+                case "compact":
+                    workspace.currentEditor?.textView.window?.setContentSize(NSSize(width: 1200, height: 750))
+                case "zoom", "zoomInFlight":
+                    guard let window = workspace.currentEditor?.textView.window else {
+                        Diag.log("POSE missing editor window for zoom")
+                        return
+                    }
+                    let before = window.frame
+                    window.performZoom(nil)
+                    try? await Task.sleep(for: .milliseconds(step == "zoom" ? 1200 : 50))
+                    Diag.log("ZOOM \(before) -> \(window.frame)")
+                    continue
                 case "preview": s.layout = .preview
                 case "editor": s.layout = .editor
                 case "noinspector": s.inspectorShown = false

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The left sidebar: a segmented toggle between slide thumbnails and the
 /// workspace file explorer, over the chosen content.
@@ -6,9 +7,6 @@ struct WorkspaceSidebar: View {
     @ObservedObject var workspace: Workspace
 
     var body: some View {
-        // A plain column, not safe-area insets: the sidebar's List ignores
-        // them, which let the picker float in its own box and the bottom
-        // button cover the last row.
         VStack(spacing: 0) {
             Picker("", selection: Binding(
                 get: { workspace.sidebarMode },
@@ -31,45 +29,44 @@ struct WorkspaceSidebar: View {
     }
 }
 
-/// Thumbnails in a native sidebar list: click to jump, drag to reorder,
-/// right-click for slide actions. Reordering is just another text edit.
+private struct SlideDrag: Codable, Transferable {
+    let sidebar: UUID
+    let index: Int
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.doldam0.EdiMarp.slide", conformingTo: .data))
+            .visibility(.ownProcess)
+    }
+}
+
+/// Keep width-dependent WebKit thumbnails out of self-sizing NSTableView cells.
+/// Window zoom can otherwise trigger repeated constraint passes during layout.
 struct SlideSidebar: View {
     @ObservedObject var session: DeckSession
-
-    private var selection: Binding<Int?> {
-        Binding(
-            get: { session.activeSlide },
-            // Only act on a genuine change. SwiftUI re-emits the current value on
-            // every render pass; treating that as a selection would move the caret
-            // in a loop with caret-tracking.
-            set: { if let index = $0, index != session.activeSlide { session.selectSlide(index) } }
-        )
-    }
+    @State private var sidebarID = UUID()
+    @State private var dropTarget: Int?
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            List(selection: selection) {
-                ForEach(session.deck.slides) { slide in
-                    SlideRow(session: session, index: slide.index, title: slide.title)
-                        .tag(slide.index)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(session.deck.slides) { slide in
+                            thumbnail(slide.index, title: slide.title)
+                                .id(slide.index)
+                        }
+                    }
+                    .padding(.horizontal, 8)
                 }
-                .onMove { from, to in
-                    guard let source = from.first else { return }
-                    let target = to > source ? to - 1 : to
-                    session.moveSlide(from: source, to: target)
+                .focusable()
+                .focused($focused)
+                .onKeyPress(.upArrow) { session.selectSlide(session.activeSlide - 1); return .handled }
+                .onKeyPress(.downArrow) { session.selectSlide(session.activeSlide + 1); return .handled }
+                .onKeyPress(.return) { session.selectSlide(session.activeSlide, focusEditor: true); return .handled }
+                .onChange(of: session.activeSlide, initial: true) { _, index in
+                    proxy.scrollTo(index)
                 }
-            }
-            .listStyle(.sidebar)
-            .contextMenu(forSelectionType: Int.self) { items in
-                if let index = items.first {
-                    Button("아래에 새 슬라이드") { session.selectSlide(index); session.insertSlide() }
-                    Button("복제") { session.selectSlide(index); session.duplicateSlide() }
-                    Divider()
-                    Button("삭제", role: .destructive) { session.deleteSlide(index) }
-                }
-            } primaryAction: { items in
-                if let index = items.first { session.selectSlide(index, focusEditor: true) }
             }
             Divider()
             HStack {
@@ -85,6 +82,43 @@ struct SlideSidebar: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+    }
+
+    private func thumbnail(_ index: Int, title: String) -> some View {
+        let selected = session.activeSlide == index
+        return SlideRow(session: session, index: index, title: title)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(selected ? Color.accentColor.opacity(0.18) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                if dropTarget == index {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+                }
+            }
+            .contentShape(Rectangle())
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .onTapGesture(count: 2) { session.selectSlide(index, focusEditor: true) }
+            .onTapGesture {
+                focused = true
+                session.selectSlide(index)
+            }
+            .contextMenu {
+                Button("아래에 새 슬라이드") { session.selectSlide(index); session.insertSlide() }
+                Button("복제") { session.selectSlide(index); session.duplicateSlide() }
+                Divider()
+                Button("삭제", role: .destructive) { session.deleteSlide(index) }
+            }
+            .draggable(SlideDrag(sidebar: sidebarID, index: index))
+            .dropDestination(for: SlideDrag.self) { items, _ in
+                guard let source = items.first, source.sidebar == sidebarID,
+                      session.deck.slides.indices.contains(source.index) else { return false }
+                session.moveSlide(from: source.index, to: index)
+                return true
+            } isTargeted: { targeted in
+                if targeted { dropTarget = index }
+                else if dropTarget == index { dropTarget = nil }
+            }
     }
 }
 
