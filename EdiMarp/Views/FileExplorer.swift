@@ -7,15 +7,24 @@ struct FileExplorer: View {
     @ObservedObject var workspace: Workspace
 
     var body: some View {
-        List {
-            // `treeVersion` forces a re-read after files are created/renamed.
-            OutlineGroup(workspace.rootNode.children ?? [], id: \.id, children: \.children) { node in
-                row(node)
+        // Avoid AppKit table cell constraint updates during sidebar switches
+        // while the window is resizing. Keep native folder disclosure controls.
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                OutlineGroup(workspace.rootNode.children ?? [], children: \.children) { node in
+                    if node.isDirectory {
+                        row(node)
+                    } else {
+                        Button { workspace.open(node.url) } label: { row(node) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .id(workspace.treeVersion)
             }
-            .id(workspace.treeVersion)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
         }
-        .listStyle(.sidebar)
-        .environment(\.defaultMinListRowHeight, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func row(_ node: FileNode) -> some View {
@@ -34,8 +43,10 @@ struct FileExplorer: View {
                 Image(systemName: "play.rectangle.fill").font(.caption2).foregroundStyle(.tertiary)
             }
         }
+        .padding(.horizontal, 6)
+        .frame(minHeight: 24)
+        .background(isCurrent ? Color.accentColor.opacity(0.14) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 5))
         .contentShape(Rectangle())
-        .listRowBackground(isCurrent ? Color.accentColor.opacity(0.14) : Color.clear)
-        .onTapGesture { if !node.isDirectory { workspace.open(node.url) } }
     }
 }
