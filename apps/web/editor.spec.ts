@@ -188,3 +188,36 @@ test('Marp, HTML, image paths and fenced programming languages', async ({ page }
   await page.waitForTimeout(250)
   await expect(widget).toHaveCount(0)
 })
+
+test('HTML in Markdown separates tag, attribute, value and body colors', async ({ page }) => {
+  const lines = page.locator('.view-lines')
+  await lines.getByText('Orbit', { exact: false }).last().click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText(
+    [
+      '한글 <div data-id="a > b">본문</div>',
+      '<img',
+      "  src='a.png' width=300 />",
+      '`<span>` <!-- <br> -->',
+      '```html',
+      '<strong>HTML</strong>',
+      '```',
+      '# <em>Title</em>',
+    ].join('\n'),
+  )
+  const tokenSpan = (token: string) =>
+    lines.locator('.view-line span > span').filter({ hasText: token }).first()
+  await expect(lines).toContainText('Title')
+  for (const token of ['<div', '</div>', '<img', '<strong', '<em>']) {
+    await expect(tokenSpan(token), token).toHaveCSS('color', 'rgb(131, 60, 182)')
+  }
+  for (const token of ['data-id', 'src', 'width']) {
+    await expect(tokenSpan(token), token).toHaveCSS('color', 'rgb(0, 102, 184)')
+  }
+  for (const token of ['a.png', '300']) {
+    await expect(tokenSpan(token), token).toHaveCSS('color', 'rgb(176, 58, 82)')
+  }
+  for (const token of ['본문', '<span>', '<br>']) {
+    await expect(tokenSpan(token), token).not.toHaveCSS('color', 'rgb(131, 60, 182)')
+  }
+})

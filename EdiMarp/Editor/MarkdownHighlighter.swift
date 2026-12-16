@@ -37,6 +37,7 @@ final class MarkdownHighlighter: SyntaxHighlighter {
         apply(Self.bold, [.font: boldFont])
         apply(Self.italic, [.font: italicFont])
         apply(Self.link, [.foregroundColor: NSColor.linkColor])
+        highlightHTML(storage, in: range)
         apply(Self.inlineCode, [.foregroundColor: literal])
         apply(Self.math, [.foregroundColor: literal])
         apply(Self.comment, [.foregroundColor: tertiary, .font: font])
@@ -55,6 +56,25 @@ extension NSAttributedString.Key {
 }
 
 private extension MarkdownHighlighter {
+    // Keep quoted ">" characters inside the tag and ignore Markdown autolinks.
+    static let htmlTag = re(#"(?<!\\)</?[A-Za-z][\w-]*(?=[\s/>])((?:"[^"]*"|'[^']*'|[^<>"'])*)>"#)
+    static let htmlAttribute = re(#"([A-Za-z_:][\w:.-]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?"#)
+
+    func highlightHTML(_ storage: NSTextStorage, in range: NSRange) {
+        Self.htmlTag.enumerateMatches(in: storage.string, range: range) { tag, _, _ in
+            guard let tag else { return }
+            storage.addAttribute(.foregroundColor, value: NSColor.systemPurple, range: tag.range)
+            Self.htmlAttribute.enumerateMatches(in: storage.string, range: tag.range(at: 1)) { attr, _, _ in
+                guard let attr else { return }
+                storage.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: attr.range(at: 1))
+                let value = attr.range(at: 2)
+                if value.location != NSNotFound {
+                    storage.addAttribute(.foregroundColor, value: NSColor.systemRed, range: value)
+                }
+            }
+        }
+    }
+
     static let yamlKey = re(#"^([A-Za-z][A-Za-z0-9]*)(?=\s*:)"#)
     static let tokenizers = EditorVocabulary.shared.keywords.mapValues { words in
         // Strings and comments are consumed before keywords or numbers inside them.
@@ -83,6 +103,11 @@ private extension MarkdownHighlighter {
             let lang = EditorVocabulary.shared.language(source.substring(with: match.range(at: 2)))
             storage.addAttributes([.foregroundColor: NSColor.systemIndigo, .font: self.font], range: match.range)
             storage.addAttributes([.codeLanguage: lang, .foregroundColor: NSColor.textColor], range: code)
+            if lang == "html" || lang == "htm" {
+                self.highlightHTML(storage, in: code)
+                self.paint(storage, Self.comment, in: code, [.foregroundColor: NSColor.secondaryLabelColor])
+                return
+            }
             Self.lexers[lang]?.enumerateMatches(in: storage.string, range: code) { token, _, _ in
                 guard let token else { return }
                 for i in 1..<token.numberOfRanges where token.range(at: i).location != NSNotFound {

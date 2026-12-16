@@ -51,6 +51,23 @@ for (const [id, list] of words) {
   })
 }
 
+// Share the Markdown HTML states with explicit HTML fences. Monaco's
+// default attribute rule splits data-* names and misses unquoted values.
+const tag: monaco.languages.IMonarchLanguageRule[] = [
+  [
+    /([a-zA-Z_:][\w:.-]*)(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+)/,
+    ['attribute.name.html', 'delimiter.html', 'string.html'],
+  ],
+  [/[a-zA-Z_:][\w:.-]*/, 'attribute.name.html'],
+  ...language.tokenizer.tag,
+]
+languages.register({ id: 'html', aliases: ['HTML', 'htm'] })
+languages.setMonarchTokensProvider('html', {
+  ...language,
+  tokenPostfix: '.html',
+  tokenizer: { ...language.tokenizer, root: language.tokenizer.html, tag },
+})
+
 languages.register({ id: 'markdown', extensions: ['.md', '.markdown'] })
 languages.setLanguageConfiguration('markdown', {
   ...conf,
@@ -60,8 +77,12 @@ languages.setMonarchTokensProvider('markdown', {
   ...language,
   tokenizer: {
     ...language.tokenizer,
+    tag,
     root: [
       ...fences,
+      [/^ {0,3}```\s*html?\s*$/, { token: 'string', next: '@codeblockgh', nextEmbedded: 'html' }],
+      [/^ {0,3}~~~\s*html?\s*$/, { token: 'string', next: '@tilde', nextEmbedded: 'html' }],
+      [/^ {0,3}#{1,6}\s+(?=.*<\/?[a-zA-Z])/, 'keyword'],
       [
         /^(\s*<!--\s*)(_?[a-zA-Z]+)(\s*:)(.*?)(-->)/,
         ['comment', 'keyword', 'comment', 'string', 'comment'],
