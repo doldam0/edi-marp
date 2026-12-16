@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>edi · marp</title>
-  <meta name="description" content="Marp 슬라이드 덱을 위한 macOS 편집기. 왼쪽에 쓰는 마크다운이 그대로 오른쪽 슬라이드가 됩니다.">
+  <meta name="description" content="Marp 슬라이드 덱을 위한 웹 및 macOS 편집기. 왼쪽에 쓰는 마크다운이 그대로 오른쪽 슬라이드가 됩니다.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="edi · marp">
-  <meta property="og:description" content="Marp 슬라이드 덱을 위한 macOS 편집기.">
+  <meta property="og:description" content="Marp 슬라이드 덱을 위한 웹 및 macOS 편집기.">
   <meta property="og:url" content="https://doldam0.github.io/edi-marp/">
   <meta property="og:image" content="https://doldam0.github.io/edi-marp/assets/screenshot-editor.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -131,11 +131,7 @@
     .dl:hover { transform: translateY(-1px); }
     .dl svg { width: 18px; height: 18px; }
     .dl .ext { font: 13px var(--mono); opacity: .6; }
-    .soon {
-      display: inline-flex; align-items: center;
-      height: 50px; padding: 0 18px; border-radius: 10px;
-      border: 1px dashed var(--badge-idle); color: var(--muted); font-size: 15px;
-    }
+    .web-editor { background: var(--mark); color: white; }
     .meta { margin: 16px 0 0; font: 13px/1.6 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
     .win-note { display: none; margin: 14px 0 0; font-size: 15px; color: var(--muted); }
     .is-windows .win-note { display: block; }
@@ -315,16 +311,16 @@
   <main class="doc">
     <section class="hero">
       <h1><span class="md" aria-hidden="true">#</span>마크다운으로 쓰고,<br>슬라이드로 본다.</h1>
-      <p class="lead">edi · marp는 Marp 슬라이드 덱을 위한 macOS 편집기입니다. 왼쪽에 쓰는 글이 그대로 오른쪽 슬라이드가 됩니다.</p>
+      <p class="lead">edi · marp는 Marp 슬라이드 덱을 위한 웹 및 macOS 편집기입니다. 왼쪽에 쓰는 글이 그대로 오른쪽 슬라이드가 됩니다.</p>
       <div class="get">
+        <a class="dl web-editor" href="./editor/">웹에서 시작하기 <span aria-hidden="true">↗</span></a>
         <a class="dl" id="download" href="https://github.com/doldam0/edi-marp/releases/download/v0.2.0/EdiMarp.dmg">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.25 1.84-3.33 1.92-3.38-1.05-1.53-2.68-1.74-3.26-1.76-1.39-.14-2.71.82-3.42.82-.7 0-1.79-.8-2.94-.78-1.51.02-2.91.88-3.69 2.24-1.57 2.73-.4 6.77 1.13 8.98.75 1.08 1.64 2.3 2.81 2.25 1.13-.05 1.55-.73 2.92-.73 1.36 0 1.75.73 2.94.71 1.21-.02 1.98-1.1 2.72-2.19.86-1.25 1.21-2.47 1.23-2.53-.03-.01-2.35-.9-2.36-3.63zM14.12 5.98c.62-.76 1.04-1.8.93-2.85-.9.04-1.99.6-2.63 1.35-.58.66-1.08 1.73-.95 2.75 1 .08 2.03-.51 2.65-1.25z"/></svg>
           macOS용 다운로드 <span class="ext">.dmg</span>
         </a>
-        <span class="soon" aria-disabled="true">Windows 버전 준비 중</span>
       </div>
-      <p class="meta"><span id="ver">v0.2.0</span> · macOS 26 이상 · Apple Silicon / Intel · 한국어 · English · 日本語 · MIT</p>
-      <p class="win-note">Windows 버전은 아직 없어요. 나오면 <a href="https://github.com/doldam0/edi-marp/releases">GitHub 릴리스</a>에 가장 먼저 올라옵니다.</p>
+      <p class="meta">macOS 앱 <span id="ver">v0.2.0</span> · macOS 26 이상 · Apple Silicon / Intel · 한국어 · English · 日本語 · MIT</p>
+      <p class="win-note">Windows에서는 <a href="./editor/">웹 편집기</a>를 이용하세요. Chrome과 Edge에서 작업 폴더를 직접 열 수 있어요.</p>
 
       <figure class="demo">
         <div class="demo-bar">
@@ -408,7 +404,7 @@ paginate: true
 
     <section class="part" id="start">
       <div class="sep" aria-hidden="true"><span class="badge">4</span>---</div>
-      <h2><span class="md" aria-hidden="true">##</span>시작하기</h2>
+      <h2><span class="md" aria-hidden="true">##</span>macOS 앱 설치</h2>
       <ol class="steps">
         <li>
           <h3>내려받기</h3>
@@ -435,7 +431,7 @@ paginate: true
       </ol>
       <blockquote>
         <span class="md" aria-hidden="true">&gt;</span>
-        <p>Windows 버전도 만들고 있습니다. 나오면 <a href="https://github.com/doldam0/edi-marp/releases">GitHub 릴리스</a>에 가장 먼저 올라오니, 저장소를 Watch 해 두면 알림을 받을 수 있어요.</p>
+        <p>설치 없이 <a href="./editor/">웹에서 시작</a>할 수 있어요. 문서는 브라우저에서 처리하고, PDF는 인쇄 창에서 저장합니다. 웹 편집기의 메뉴는 한국어로 제공돼요.</p>
       </blockquote>
     </section>
 
