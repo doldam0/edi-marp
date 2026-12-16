@@ -46,8 +46,8 @@ struct EditorVocabulary: Decodable {
                 let query = (prefix.removingPercentEncoding ?? prefix).lowercased()
                 let close = ns.character(at: match.range.location) == 33 && !next.hasPrefix(")") ? ")" : ""
                 let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "()%#?'"))
+                let search = query.hasPrefix("./") ? String(query.dropFirst(2)) : query
                 let choices = images().compactMap { path -> EditorChoice? in
-                    let search = query.hasPrefix("./") ? String(query.dropFirst(2)) : query
                     guard search.isEmpty || path.lowercased().contains(search) else { return nil }
                     let encoded = path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path
                     return EditorChoice(path, insert: encoded + close)
@@ -77,8 +77,11 @@ struct EditorVocabulary: Decodable {
             prefix = String(line.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" || (code == "css" && $0 == "-") }.reversed())
             guard manual || prefix.count >= 2 else { return nil }
             options = words.components(separatedBy: " ")
+            if !manual && options.contains(prefix) { return nil }
         } else if text.hasPrefix("```") || text.hasPrefix("~~~") {
-            prefix = String(text.dropFirst(3))
+            // A bare fence is also a closing fence. Return must still insert a newline.
+            prefix = String(text.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+            guard manual || !prefix.isEmpty else { return nil }
             options = keywords.keys.sorted()
         } else {
             let comment = text.hasPrefix("<!--")

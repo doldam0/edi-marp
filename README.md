@@ -226,7 +226,7 @@ appear in the theme menu and can be edited as text with the brush button.
 cd Packages/EdiCore && swift test     # parser + transforms
 ```
 
-The app also has an opt-in scripted smoke test (58 checks) that drives a real window
+The app also has an opt-in scripted smoke test (59 checks) that drives a real window
 through every slide operation, undo, theme switch, layout change, the editor's deck /
 theme toggle, the custom-theme flow, recursive deck/theme scanning, and image import:
 
