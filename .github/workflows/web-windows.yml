@@ -56,7 +56,27 @@ jobs:
       - name: Verify navigation, completion and highlighting in WebView2
         shell: pwsh
         run: |
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9322'
+          function Get-WebViewRuntime {
+            @("${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application", "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application") |
+              ForEach-Object { Get-ChildItem "$_\*\msedgewebview2.exe" -ErrorAction SilentlyContinue } |
+              Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          }
+          $runtime = Get-WebViewRuntime
+          if (!$runtime) {
+            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+            $signature = Get-AuthenticodeSignature $setup
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation') {
+              throw "Invalid WebView2 installer signature"
+            }
+            $install = Start-Process $setup -ArgumentList '/silent /install' -Wait -PassThru
+            Write-Host "Runtime setup exit code: $($install.ExitCode)"
+            $runtime = Get-WebViewRuntime
+          }
+          if (!$runtime) { throw 'Missing WebView2 runtime on runner' }
+          Write-Host "Runtime: $($runtime.FullName)"
+          $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = $runtime.DirectoryName
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9322 --disable-gpu'
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'EdiMarpProfile'
           $app = Start-Process -FilePath (Join-Path $env:RUNNER_TEMP 'EdiMarp/edi-marp.exe') -PassThru
           try {
@@ -64,7 +84,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'WebView2 startup failed' }
           } finally {
             if ($app.HasExited) { Write-Host "App exit code: $($app.ExitCode)" }
-            Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Name, Id, Path
+            Get-Process edi-marp,msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Name, Id, MainWindowTitle, Path | Out-String | Write-Host
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
       - uses: actions/upload-artifact@v4
