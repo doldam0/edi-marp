@@ -1,7 +1,7 @@
 # edi · marp
 
-A native macOS editor for [Marp](https://marp.app) markdown slide decks, built with
-SwiftUI. Open a **workspace folder** holding your deck, theme CSS, and images; write
+Edit [Marp](https://marp.app) slides in the [web editor](https://doldam0.github.io/edi-marp/editor/)
+or the native SwiftUI app for macOS. Open a **workspace folder** holding your deck, theme CSS, and images; write
 markdown on the left, compile the preview on the right, and drive everything with
 native sidebars, inspectors, menus, and keyboard shortcuts.
 
@@ -10,7 +10,35 @@ toggling a directive, switching themes, reordering slides — is a pure
 `(Deck) -> [Edit]` transform applied to the text through one undo stack. There is no
 hidden slide model to drift out of sync, and ⌘Z reverses any action, GUI or typed.
 
-## Download
+## Web editor
+
+[Start in the browser](https://doldam0.github.io/edi-marp/editor/) without an account.
+Chrome and Edge can open a folder with read/write permission. In other browsers
+import files into a browser draft and export the workspace as ZIP. The editor
+keeps drafts in IndexedDB on this device. Back them up before clearing site
+data. External images and fonts may still contact their original hosts.
+
+The Korean web UI has Monaco, optional Vim keys, custom theme CSS, drag and drop,
+manual compilation (Ctrl/⌘ R), save and compile (Ctrl/⌘ S), presentation,
+HTML export and browser printing to PDF. Moving a file leaves Markdown links
+unchanged. Only Markdown, CSS, text and supported images are loaded from folders.
+After the initial online load the installed web app can reopen offline.
+
+From the repo root, use Node 22 or later and run:
+
+```sh
+npm ci --prefix apps/web
+npm run dev --prefix apps/web
+npm run build --prefix apps/web
+cd apps/web
+npx playwright install chromium
+npm test
+```
+
+The static output in `apps/web/dist` uses the same bundled engine as macOS.
+Serve it over HTTPS or localhost. GitHub Pages publishes it under `editor/`.
+
+## macOS download
 
 Grab **EdiMarp.dmg** from the [latest release](https://github.com/doldam0/edi-marp/releases/latest)
 or the [website](https://doldam0.github.io/edi-marp/) — a universal app for
@@ -21,7 +49,7 @@ is coming.
 The app speaks English, Korean, and Japanese. It follows the system language;
 **Settings → General → Language** picks one just for the app (applied on relaunch).
 
-## Running it
+## Running the macOS app
 
 Requires macOS 26+ and Xcode 26+. PDF export (and print) shell out to the
 [`marp` CLI](https://github.com/marp-team/marp-cli) rendering in headless

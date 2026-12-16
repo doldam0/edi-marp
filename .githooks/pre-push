@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Check what is being pushed against CONTRIBUTING.md before it leaves:
-# branch names follow <type>/<summary> and tags are SemVer (vX.Y.Z).
+# branch names follow <type>/<summary> and tags are vX.Y.Z or web-vX.Y.Z.
 # Bypass in an emergency with --no-verify.
 
 branch_re='^(main|dev|hotfix/[a-z0-9._-]+|(feat|fix|perf|refactor|docs|style|test|build|ci|chore|revert)/[a-z0-9._-]+)$'
-tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+tag_re='^(web-)?v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 zero=0000000000000000000000000000000000000000
 status=0
 
@@ -21,7 +21,7 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
     refs/tags/*)
       name="${remote_ref#refs/tags/}"
       if ! printf '%s' "$name" | grep -qE "$tag_re"; then
-        echo "✗ Tag '$name' is not a SemVer release tag (vX.Y.Z)." >&2
+        echo "✗ Tag '$name' must use vX.Y.Z or web-vX.Y.Z." >&2
         status=1
       fi
       ;;

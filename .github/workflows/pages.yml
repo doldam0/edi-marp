@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "apps/web/**", "EdiMarp/Resources/Web/engine.js", "engine/src/themes/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix apps/web
+      - run: npm run build --prefix apps/web
+      - run: cp -R apps/web/dist site/editor
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
