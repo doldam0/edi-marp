@@ -3,6 +3,9 @@ name = "edi-marp"
 version = "0.3.0"
 edition = "2021"
 
+[features]
+smoke = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
