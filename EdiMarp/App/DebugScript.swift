@@ -176,6 +176,27 @@ enum DebugScript {
         typeKeys("im<tab>dot<tab>", into: editor)
         check("HTML image completion", editor.text == #"<img src="images/dot.png" alt="">"#, editor.text)
         undo?.removeAllActions()
+        editor.replaceAll(with: """
+        한글 <div data-id="a > b">본문</div>
+        <img
+          src='a.png' width=300 />
+        `<span>` <!-- <br> -->
+        ```html
+        <strong>HTML</strong>
+        ```
+        """)
+        let html = editor.text as NSString
+        func colorOf(_ token: String) -> NSColor? {
+            let pos = html.range(of: token).location
+            guard pos != NSNotFound else { return nil }
+            return storage.attribute(.foregroundColor, at: pos, effectiveRange: nil) as? NSColor
+        }
+        check("HTML tag highlighting", colorOf("div") == .systemPurple && colorOf("</div>") == .systemPurple &&
+              colorOf("data-id") == .systemBlue && colorOf("a > b") == .systemRed && colorOf("본문") == .textColor)
+        check("HTML multiline attributes", colorOf("src") == .systemBlue && colorOf("a.png") == .systemRed &&
+              colorOf("300") == .systemRed)
+        check("HTML scope", colorOf("<span>") == .systemIndigo && colorOf("<br>") == .tertiaryLabelColor &&
+              colorOf("<strong>") == .systemPurple)
         editor.replaceAll(with: "```py\nprint(42)\n")
         editor.moveCaret(to: editor.text.utf16.count, focus: true)
         typeKeys("```<cr>", into: editor)

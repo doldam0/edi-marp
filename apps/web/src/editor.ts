@@ -12,6 +12,9 @@ monaco.editor.defineTheme('edi', {
   rules: [
     { token: 'keyword', foreground: '244cc6', fontStyle: 'bold' },
     { token: 'keyword.code', foreground: '833cb6', fontStyle: '' },
+    { token: 'tag', foreground: '833cb6' },
+    { token: 'attribute.name', foreground: '0066b8' },
+    { token: 'string.html', foreground: 'b03a52' },
     { token: 'number', foreground: '0066b8' },
     { token: 'strong', fontStyle: 'bold' },
     { token: 'emphasis', fontStyle: 'italic' },
