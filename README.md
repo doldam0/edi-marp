@@ -1,7 +1,7 @@
 # edi · marp
 
 Edit [Marp](https://marp.app) slides in the [web editor](https://doldam0.github.io/edi-marp/editor/)
-or the native SwiftUI app for macOS. Open a **workspace folder** holding your deck, theme CSS, and images; write
+or the desktop apps for macOS and Windows. Open a **workspace folder** holding your deck, theme CSS, and images; write
 markdown on the left, compile the preview on the right, and drive everything with
 native sidebars, inspectors, menus, and keyboard shortcuts.
 
@@ -38,13 +38,21 @@ npm test
 The static output in `apps/web/dist` uses the same bundled engine as macOS.
 Serve it over HTTPS or localhost. GitHub Pages publishes it under `editor/`.
 
+## Windows download
+
+[Download EdiMarp for Windows x64](https://github.com/doldam0/edi-marp/releases/latest/download/EdiMarp-windows-x64.exe).
+The installer is unsigned. The app uses WebView2 and shares the Korean web editor
+with native folder access. PDF export requires Marp CLI and Chrome or Edge.
+
+To build on Windows with Rust, MSVC Build Tools, WebView2 and Node 22 installed, run
+`npm ci --prefix apps/web`, `npm ci --prefix apps/windows`, then `npm run build --prefix apps/windows`.
+
 ## macOS download
 
 Grab **EdiMarp.dmg** from the [latest release](https://github.com/doldam0/edi-marp/releases/latest)
 or the [website](https://doldam0.github.io/edi-marp/) — a universal app for
 macOS 26 or later. It is not notarized yet: on first launch, open **System
-Settings → Privacy & Security** and choose **Open Anyway**. A Windows version
-is coming.
+Settings → Privacy & Security** and choose **Open Anyway**.
 
 The app speaks English, Korean, and Japanese. It follows the system language;
 **Settings → General → Language** picks one just for the app (applied on relaunch).
