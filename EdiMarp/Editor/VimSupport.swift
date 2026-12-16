@@ -6,11 +6,22 @@ import EdiCore
 /// mode sees each key before the input method and the text system do.
 final class EditorTextView: NSTextView {
     var keyHandler: ((NSEvent) -> Bool)?
+    var afterTyping: (() -> Void)?
+    var dismissSuggestions: (() -> Void)?
     var onWindowChange: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
         if keyHandler?(event) == true { return }
         super.keyDown(with: event)
+        if event.modifierFlags.intersection([.command, .control]).isEmpty,
+           let c = event.characters?.first, c.isLetter || c.isNumber || #"_: `~-<(/."'%"#.contains(c) {
+            afterTyping?()
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        dismissSuggestions?()
+        return super.resignFirstResponder()
     }
 
     override func viewDidMoveToWindow() {

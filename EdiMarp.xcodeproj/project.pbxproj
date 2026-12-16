@@ -15,6 +15,7 @@
 		25CF472D9A627CC41AC022C4 /* AssetSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2886D7629B637FDCFE1AA99E /* AssetSchemeHandler.swift */; };
 		270A1A3D31403E3DF8432AA0 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CD51AA9A04E56A76A3D183 /* AppDelegate.swift */; };
 		29254B0CC97BC6B99A6BCCDC /* EditorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D04708AE2E09ACCBB2C161 /* EditorController.swift */; };
+		2BD0A283E101A63AB41325F7 /* EditorAssistance.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFC6DA5CE0702B1355DDEE49 /* EditorAssistance.swift */; };
 		2BE7E4F28445F9B33EE1DAFB /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B300810344D00BFC5E2993 /* Workspace.swift */; };
 		2E8E774D8A9A0670C331FB50 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 865D9083FA59ECB1059B9919 /* Preferences.swift */; };
 		3074030B180E045ADBAE17E3 /* EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 415EF2B570C708370BC020C5 /* EditorView.swift */; };
@@ -31,6 +32,7 @@
 		704AF053E16D2CA795649319 /* MarpCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5DA7E4EDBA50E14F2C4E214 /* MarpCLI.swift */; };
 		72FFFBD4EA651DA218EA8451 /* CSSHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 282AFD76D777713B27C56F36 /* CSSHighlighter.swift */; };
 		7300F3A56C202BF90BC7FF21 /* DeckSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D61391D4EE469E34A36F38 /* DeckSession.swift */; };
+		760D20E65E02B927EC1B3659 /* EditorVocabulary.json in Resources */ = {isa = PBXBuildFile; fileRef = 542013EF90FE4854F4E60A9A /* EditorVocabulary.json */; };
 		791F26F832AEF3F316343E24 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8653B349601FC173A567D886 /* SettingsView.swift */; };
 		7C2BA4C7CBB1786D8708558C /* SlideWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480332D8F6F92CCC1615A2F0 /* SlideWebView.swift */; };
 		8325B1D8E961C7356DECCFE0 /* Welcome.md in Resources */ = {isa = PBXBuildFile; fileRef = 764832663CE2C408A0CF2C86 /* Welcome.md */; };
@@ -71,6 +73,7 @@
 		42979AE37B832BA099BA4C97 /* Diag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diag.swift; sourceTree = "<group>"; };
 		480332D8F6F92CCC1615A2F0 /* SlideWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideWebView.swift; sourceTree = "<group>"; };
 		502EDCC42ED146FB878C4446 /* DebugScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugScript.swift; sourceTree = "<group>"; };
+		542013EF90FE4854F4E60A9A /* EditorVocabulary.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = EditorVocabulary.json; sourceTree = "<group>"; };
 		582AD4D039CFF37839D909B0 /* en */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = en; path = en.lproj/Welcome.md; sourceTree = "<group>"; };
 		62B300810344D00BFC5E2993 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		6C72CD09B12E9D7CC74DDAAF /* WorkspaceRef.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceRef.swift; sourceTree = "<group>"; };
@@ -99,6 +102,7 @@
 		EECEAE504C2BB803A08D27BE /* ThemeCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeCatalog.swift; sourceTree = "<group>"; };
 		F5DA7E4EDBA50E14F2C4E214 /* MarpCLI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarpCLI.swift; sourceTree = "<group>"; };
 		F8D098F71EE649A7B3A63227 /* VimSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VimSupport.swift; sourceTree = "<group>"; };
+		FFC6DA5CE0702B1355DDEE49 /* EditorAssistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorAssistance.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -182,6 +186,7 @@
 			isa = PBXGroup;
 			children = (
 				282AFD76D777713B27C56F36 /* CSSHighlighter.swift */,
+				FFC6DA5CE0702B1355DDEE49 /* EditorAssistance.swift */,
 				B1D04708AE2E09ACCBB2C161 /* EditorController.swift */,
 				415EF2B570C708370BC020C5 /* EditorView.swift */,
 				2BD8989B9889C0A9F2BB2AC7 /* GutterView.swift */,
@@ -221,6 +226,7 @@
 			isa = PBXGroup;
 			children = (
 				8C14A960C209193B7AD7D7BC /* Assets.xcassets */,
+				542013EF90FE4854F4E60A9A /* EditorVocabulary.json */,
 				A2A139F46E37EE7CAADCD0EB /* Localizable.xcstrings */,
 				DE3C9F2C58D634EBA8FB7516 /* Samples */,
 				1E8F0001F196D70F75636485 /* Web */,
@@ -335,6 +341,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CB0727832201A6F18717EF09 /* Assets.xcassets in Resources */,
+				760D20E65E02B927EC1B3659 /* EditorVocabulary.json in Resources */,
 				6346536FED6FE96CF8767227 /* Localizable.xcstrings in Resources */,
 				8325B1D8E961C7356DECCFE0 /* Welcome.md in Resources */,
 				FC9277395FA7E88C91D67A28 /* engine.html in Resources */,
@@ -360,6 +367,7 @@
 				8F0FF801870EAC6C0AF04012 /* DeckWindow.swift in Sources */,
 				22FF161D5AF4184129698A55 /* Diag.swift in Sources */,
 				B9F4C25CEC931B2285EA6C7E /* EdiMarpApp.swift in Sources */,
+				2BD0A283E101A63AB41325F7 /* EditorAssistance.swift in Sources */,
 				29254B0CC97BC6B99A6BCCDC /* EditorController.swift in Sources */,
 				22923E1B8E59F9A81F10F8CB /* EditorPane.swift in Sources */,
 				3074030B180E045ADBAE17E3 /* EditorView.swift in Sources */,

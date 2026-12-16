@@ -10,7 +10,8 @@ enum Exporter {
         let title = session.title
         let themes = session.extraThemes
         let root = session.assetRoot
-        run { try await writeHTML(source, title: title, themes: themes, root: root, to: url) }
+        let base = session.fileURL.deletingLastPathComponent()
+        run { try await writeHTML(source, title: title, themes: themes, root: root, base: base, to: url) }
     }
 
     /// PDF goes through the marp CLI (headless Chrome) for a true vector PDF with
@@ -41,9 +42,9 @@ enum Exporter {
 
     /// Renders a standalone HTML file, with images under `root` inlined so it
     /// travels on its own. Shared by the Export menu and the headless export.
-    static func writeHTML(_ source: String, title: String, themes: [String], root: URL?, to url: URL) async throws {
+    static func writeHTML(_ source: String, title: String, themes: [String], root: URL?, base: URL? = nil, to url: URL) async throws {
         var html = try await MarpEngine.shared.exportHTML(source, title: title, extraThemes: themes)
-        if let root { html = AssetRewriter.inlineDataURIs(html, root: root) }
+        if let root { html = AssetRewriter.inlineDataURIs(html, root: root, base: base) }
         try html.write(to: url, atomically: true, encoding: .utf8)
     }
 

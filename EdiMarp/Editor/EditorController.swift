@@ -55,6 +55,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private var applyingVim = false
     private var frameObserver: NSObjectProtocol?
 
+    private let suggestions = EditorSuggestions()
+    var imagePaths: () -> [String] = { [] }
+    var themeNames: () -> [String] = { ThemeCatalog.all.map(\.name) }
     private let highlighter: SyntaxHighlighter
     private var highlighting = false
     private var boundsObserver: NSObjectProtocol?
@@ -175,6 +178,19 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             return s == "---" || s == "***" || s == "___"
         }
 
+        if let deck, deck.lineOffsets.last == ns.length {
+            let first = deck.lineIndex(atOffset: edited.location)
+            let last = deck.lineIndex(atOffset: NSMaxRange(edited))
+            let left = deck.slides[deck.slideIndex(atLine: first)]
+            let right = deck.slides[deck.slideIndex(atLine: last)]
+            let start = min(first, left.lineRange.lowerBound)
+            let end = max(last + 1, right.lineRange.upperBound)
+            if let header = deck.frontmatter, header.contains(first) {
+                let limit = header.contains(last) ? header.upperBound : end
+                return NSRange(location: 0, length: deck.lineOffsets[limit])
+            }
+            return NSRange(location: deck.lineOffsets[start], length: deck.lineOffsets[end] - deck.lineOffsets[start])
+        }
         var start = 0
         var scan = edited.location
         while scan > 0 {
@@ -366,6 +382,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     // MARK: NSTextViewDelegate
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        suggestions.hide()
         onSelectionChange?(caretOffset)
         guard vimEnabled else { return }
         if !applyingVim {
@@ -387,23 +404,62 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
                      range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters), !highlighting else { return }
+        suggestions.hide()
+        onTextChange?(textStorage.string)
         highlighting = true
         // Re-color only the edited block, not the whole document: a full pass
         // re-lays-out everything and makes a scrolled editor jump.
         highlighter.highlight(textStorage, in: highlightScope(for: editedRange, in: textStorage.string as NSString))
         highlighting = false
         gutter.needsDisplay = true
-        onTextChange?(textStorage.string)
         if vimEnabled {
             // After layout catches up with the edit.
             DispatchQueue.main.async { [weak self] in self?.updateBlockCursor() }
         }
     }
 
+    private func suggest(manual: Bool) {
+        suggestions.hide()
+        guard language != .plain, !textView.hasMarkedText(), textView.selectedRange().length == 0,
+              !vimEnabled || vim.mode == .insert, let storage = textView.textStorage else { return }
+        let pos = caretOffset
+        let ns = storage.string as NSString
+        let start = ns.lineRange(for: textView.selectedRange()).location
+        let line = ns.substring(with: NSRange(location: start, length: pos - start))
+        let probe = pos > start ? pos - 1 : pos
+        let embedded = probe < storage.length ? storage.attribute(.codeLanguage, at: probe, effectiveRange: nil) as? String : nil
+        let code = language == .css ? "css" : embedded
+        let next = pos < ns.length ? ns.substring(with: ns.rangeOfComposedCharacterSequence(at: pos)) : ""
+        if code != nil, pos > start, let color = storage.attribute(.foregroundColor, at: pos - 1, effectiveRange: nil) as? NSColor,
+           color == .secondaryLabelColor || color == .systemRed { return }
+        let header = deck.map { $0.frontmatter?.contains($0.lineIndex(atOffset: pos)) == true } ?? false
+        guard let (prefix, matches) = EditorVocabulary.shared.suggestions(
+            line: line, code: code, frontmatter: header, themes: themeNames, images: imagePaths, manual: manual, next: next) else { return }
+        suggestions.show(in: textView, prefix: prefix, choices: matches)
+    }
+
     // MARK: Vim
 
     private func setUpVim() {
-        textView.keyHandler = { [weak self] event in self?.handleVimKey(event) ?? false }
+        suggestions.commit = { [weak self] range, value in
+            guard let self else { return }
+            apply([Edit(range: range, insert: value.text)], actionName: "Autocomplete")
+            moveCaret(to: range.location + value.caret, focus: true)
+            if value.suggestImage { suggest(manual: true) }
+        }
+        textView.dismissSuggestions = { [weak self] in self?.suggestions.hide() }
+        textView.afterTyping = { [weak self] in self?.suggest(manual: false) }
+        textView.keyHandler = { [weak self] event in
+            guard let self else { return false }
+            if !textView.hasMarkedText(), !vimEnabled || vim.mode == .insert {
+                if (event.keyCode == 49 && event.modifierFlags.contains(.control)) || (event.keyCode == 53 && event.modifierFlags.contains(.option)) {
+                    suggest(manual: true)
+                    return true
+                }
+                if suggestions.handle(event) { return true }
+            }
+            return handleVimKey(event)
+        }
         textView.onWindowChange = { [weak self] in
             DispatchQueue.main.async { self?.updateBlockCursor() }
         }

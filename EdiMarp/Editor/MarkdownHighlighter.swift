@@ -1,14 +1,13 @@
 import AppKit
 
-/// Lightweight regex highlighting for Marp markdown. Runs over the whole
-/// storage (decks are small) inside `didProcessEditing`, attributes only.
+/// Highlight the edited slide without changing the document text.
 final class MarkdownHighlighter: SyntaxHighlighter {
     private static func re(_ p: String, _ opts: NSRegularExpression.Options = [.anchorsMatchLines]) -> NSRegularExpression {
         regex(p, opts)
     }
 
     private static let frontmatter = re(#"\A---\n[\s\S]*?\n(?:---|\.\.\.)(?=\n|\z)"#, [])
-    private static let fence = re(#"^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?\n {0,3}\1[ \t]*$"#)
+    private static let fence = re(#"^ {0,3}(`{3,}|~{3,})[ \t]*([\w+#-]*)[^\n]*\n([\s\S]*?)(?:^ {0,3}\1[ \t]*$|\z)"#)
     private static let heading = re(#"^ {0,3}#{1,6} .*$"#)
     private static let rule = re(#"^ {0,3}([-*_])(?: *\1){2,} *$"#)
     private static let comment = re(#"<!--[\s\S]*?-->"#, [])
@@ -40,10 +39,56 @@ final class MarkdownHighlighter: SyntaxHighlighter {
         apply(Self.link, [.foregroundColor: NSColor.linkColor])
         apply(Self.inlineCode, [.foregroundColor: literal])
         apply(Self.math, [.foregroundColor: literal])
-        apply(Self.fence, [.foregroundColor: literal, .font: font])
         apply(Self.comment, [.foregroundColor: tertiary, .font: font])
         apply(Self.directive, group: 1, [.foregroundColor: accent])
         apply(Self.rule, [.foregroundColor: accent, .font: boldFont])
-        apply(Self.frontmatter, [.foregroundColor: secondary, .font: font])
+        if range.location == 0, let header = Self.frontmatter.firstMatch(in: storage.string, range: range) {
+            storage.addAttributes([.foregroundColor: secondary, .font: font], range: header.range)
+            paint(storage, Self.yamlKey, in: header.range, [.foregroundColor: accent])
+        }
+        highlightCode(storage, in: range)
+    }
+}
+
+extension NSAttributedString.Key {
+    static let codeLanguage = NSAttributedString.Key("edi.codeLanguage")
+}
+
+private extension MarkdownHighlighter {
+    static let yamlKey = re(#"^([A-Za-z][A-Za-z0-9]*)(?=\s*:)"#)
+    static let tokenizers = EditorVocabulary.shared.keywords.mapValues { words in
+        // Strings and comments are consumed before keywords or numbers inside them.
+        let keys = words.split(separator: " ").joined(separator: "|")
+        return keys
+    }
+    static let lexers = Dictionary(uniqueKeysWithValues: tokenizers.map { language, keys in
+        let comment: String
+        switch language {
+        case "python", "shell", "yaml": comment = "#[^\\n]*"
+        case "sql": comment = #"--[^\n]*|/\*[\s\S]*?\*/"#
+        case "json": comment = "(?!)"
+        case "css": comment = #"/\*[\s\S]*?\*/"#
+        default: comment = #"//[^\n]*|/\*[\s\S]*?\*/"#
+        }
+        let pattern = #"("# + comment + #")|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`\n]*`)|\b("# + keys + #")\b|\b(0x[\da-fA-F]+|\d+(?:\.\d+)?)\b|\b(\w+)(?=\s*\()"#
+        return (language, re(pattern, language == "sql" ? [.caseInsensitive] : []))
+    })
+
+    func highlightCode(_ storage: NSTextStorage, in range: NSRange) {
+        let source = storage.string as NSString
+        let colors: [NSColor] = [.secondaryLabelColor, .systemRed, .systemPurple, .systemBlue, .systemTeal]
+        Self.fence.enumerateMatches(in: storage.string, range: range) { match, _, _ in
+            guard let match else { return }
+            let code = match.range(at: 3)
+            let lang = EditorVocabulary.shared.language(source.substring(with: match.range(at: 2)))
+            storage.addAttributes([.foregroundColor: NSColor.systemIndigo, .font: self.font], range: match.range)
+            storage.addAttributes([.codeLanguage: lang, .foregroundColor: NSColor.textColor], range: code)
+            Self.lexers[lang]?.enumerateMatches(in: storage.string, range: code) { token, _, _ in
+                guard let token else { return }
+                for i in 1..<token.numberOfRanges where token.range(at: i).location != NSNotFound {
+                    storage.addAttribute(.foregroundColor, value: colors[i - 1], range: token.range)
+                }
+            }
+        }
     }
 }

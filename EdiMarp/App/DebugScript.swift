@@ -81,6 +81,7 @@ enum DebugScript {
                 switch name {
                 case "esc": chars = "\u{1b}"; code = 53
                 case "cr": chars = "\r"; code = 36
+                case "tab": chars = "\t"; code = 48
                 case "bs": chars = "\u{7f}"; code = 51
                 case let n where n.hasPrefix("c-"): chars = String(n.dropFirst(2)); flags = .control
                 default: continue
@@ -126,6 +127,65 @@ enum DebugScript {
 
         await waitUntil { session.render != nil }
         check("initial compile", !session.needsCompile && session.previewCount == n0)
+        let editor = session.editor
+        let originalVim = editor.vimEnabled
+        let initial = editor.text
+        editor.vimEnabled = false
+        editor.replaceAll(with: "---\nmarp: true\n\n---\n\n```python\n\n```")
+        editor.moveCaret(to: 15, focus: true)
+        await settle()
+        typeKeys("the<tab>", into: editor)
+        check("directive completion", editor.text.contains("theme: "), editor.text)
+        typeKeys("ext", into: editor)
+        // Direct keyDown calls share a single synthetic event. Isolate the
+        // completion edit so this check only undoes the Tab action.
+        editor.textView.breakUndoCoalescing()
+        undo?.removeAllActions()
+        typeKeys("<tab>", into: editor)
+        await settle()
+        check("theme completion", editor.text.contains("theme: extra"), editor.text)
+        undo?.undo()
+        check("completion undo", editor.text.contains("theme: ext\n"), editor.text)
+        editor.moveCaret(to: editor.text.utf16.count - 4, focus: true)
+        typeKeys("pri<tab>", into: editor)
+        check("Python completion", editor.text.contains("print"), editor.text)
+        editor.insertAtCaret("(42) # 한글", actionName: "Test")
+        let code = editor.text as NSString
+        let storage = editor.textView.textStorage!
+        let colors = ["print", "42", "# 한글"].compactMap {
+            let i = code.range(of: $0).location
+            return i == NSNotFound ? nil : storage.attribute(.foregroundColor, at: i, effectiveRange: nil) as? NSColor
+        }
+        check("Python highlighting", colors == [.systemPurple, .systemBlue, .secondaryLabelColor])
+        editor.moveCaret(to: (editor.text as NSString).range(of: "print").location, focus: true)
+        editor.vimEnabled = true
+        typeKeys("ipri<tab><esc>", into: editor)
+        check("Vim completion returns to normal", editor.vim.mode == .normal && editor.text.contains("printprint(42) # 한글"), editor.text)
+        await settle()
+        editor.vimEnabled = false
+        editor.replaceAll(with: "![]()")
+        editor.moveCaret(to: 4, focus: true)
+        typeKeys("dot<tab>", into: editor)
+        check("image path completion", editor.text == "![](images/dot.png)", editor.text)
+        editor.replaceAll(with: "<")
+        editor.moveCaret(to: 1, focus: true)
+        typeKeys("di<tab>", into: editor)
+        check("paired HTML tag", editor.text == "<div></div>" && editor.caretOffset == 5, editor.text)
+        editor.replaceAll(with: "<")
+        editor.moveCaret(to: 1, focus: true)
+        typeKeys("im<tab>dot<tab>", into: editor)
+        check("HTML image completion", editor.text == #"<img src="images/dot.png" alt="">"#, editor.text)
+        undo?.removeAllActions()
+        let nested = workspace.root.appendingPathComponent("chapters")
+        let imageTag = #"<img src="../images/dot.png">"#
+        check("nested image preview", AssetRewriter.toScheme(imageTag, root: workspace.root, base: nested)
+            .contains("ediasset:///images/dot.png"))
+        check("nested image export", AssetRewriter.inlineDataURIs(imageTag, root: workspace.root, base: nested)
+            .contains("data:image/png"))
+        editor.replaceAll(with: initial)
+        editor.vimEnabled = originalVim
+        session.compile()
+        await waitUntil { !session.needsCompile }
         session.selectSlide(1)
         await settle()
         check("select slide 1", session.activeSlide == 1, "active=\(session.activeSlide) line=\(session.cursorLine)")
