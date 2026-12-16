@@ -13,10 +13,10 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }
         // ediasset:///relative/path -> <root>/relative/path, confined to root.
-        var rel = (url.path.removingPercentEncoding ?? url.path)
+        var rel = url.path
         while rel.hasPrefix("/") { rel.removeFirst() }
         let fileURL = root.appendingPathComponent(rel).standardizedFileURL
-        guard fileURL.isInside(root), let data = try? Data(contentsOf: fileURL) else {
+        guard fileURL.resolvingSymlinksInPath().isInside(root.resolvingSymlinksInPath()), let data = try? Data(contentsOf: fileURL) else {
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }
         let response = URLResponse(url: url, mimeType: fileURL.mimeType, expectedContentLength: data.count, textEncodingName: nil)
@@ -37,19 +37,22 @@ enum AssetRewriter {
     private static let attr = try! NSRegularExpression(
         pattern: #"(\bsrc|\bhref|\bxlink:href)=(["'])(?!https?:|data:|ediasset:|#|/)([^"']+)\2"#)
 
-    static func toScheme(_ html: String) -> String {
+    static func toScheme(_ html: String, root: URL, base: URL) -> String {
         rewrite(html) { _, path, quote in
-            let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
+            let file = base.appendingPathComponent(path.removingPercentEncoding ?? path).standardizedFileURL
+            guard file.isInside(root) else { return nil }
+            let rel = String(file.path.dropFirst(root.standardizedFileURL.path.count + 1))
+            let encoded = rel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rel
             return "=\(quote)\(AssetSchemeHandler.scheme):///\(encoded)\(quote)"
         }
     }
 
     /// Replaces relative image refs with data URIs read from `root`.
-    static func inlineDataURIs(_ html: String, root: URL) -> String {
+    static func inlineDataURIs(_ html: String, root: URL, base: URL? = nil) -> String {
         rewrite(html) { _, path, quote in
             let decoded = path.removingPercentEncoding ?? path
-            let fileURL = root.appendingPathComponent(decoded)
-            guard let data = try? Data(contentsOf: fileURL) else { return nil }
+            let fileURL = (base ?? root).appendingPathComponent(decoded).resolvingSymlinksInPath()
+            guard fileURL.isInside(root.resolvingSymlinksInPath()), let data = try? Data(contentsOf: fileURL) else { return nil }
             return "=\(quote)data:\(fileURL.mimeType);base64,\(data.base64EncodedString())\(quote)"
         }
     }

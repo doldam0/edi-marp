@@ -106,14 +106,15 @@ git push origin main v0.2.0
 Pushing the tag runs the **Release** workflow: it builds a universal
 `EdiMarp.dmg` with the tag's version (`scripts/make-dmg.sh`), writes release
 notes from the `feat` / `fix` / `perf` commits since the previous tag, and
-attaches the DMG to the GitHub release. The website's download button always
-points at the latest release's `EdiMarp.dmg`. Pushing `main` also redeploys
+builds and tests the Windows x64 installer, and publishes both packages with
+SHA-256 checksums. Set the Windows package and Cargo versions to match the tag.
+The site links to both packages from the latest desktop release. Pushing `main` also redeploys
 the website from `site/`.
 
 **Web-only releases** use the same branch flow and a separate `web-vX.Y.Z`
 tag matching `apps/web/package.json`. The Pages workflow builds the editor at
 `/editor/` when its sources reach `main`. Only a native `vX.Y.Z` tag starts
-DMG packaging. Keep the desktop download linked to the latest native release.
+desktop packaging. Keep the desktop download linked to the latest native release.
 
 **Hotfixes** for a released bug are cut from `main` as `hotfix/<summary>`,
 merged into `main` with `--no-ff` and tagged as a patch release, then merged

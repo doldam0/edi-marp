@@ -1,0 +1,99 @@
+name: Windows editor
+
+on:
+  push:
+    branches-ignore: [main, dev]
+    paths:
+      - "apps/**"
+      - "EdiMarp/Resources/EditorVocabulary.json"
+      - "engine/src/themes/**"
+      - "EdiMarp/Resources/Web/engine.js"
+      - ".github/workflows/web-windows.yml"
+  pull_request:
+    paths: ["apps/**", ".github/workflows/web-windows.yml"]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Windows version against release tag
+        shell: pwsh
+        run: |
+          $version = (Get-Content apps/windows/package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$version" -ne $env:GITHUB_REF_NAME) { throw 'Tag version mismatch' }
+      - uses: actions/cache/restore@v4
+        id: rust-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/windows/src-tauri/target/release
+          restore-keys: windows-x64-
+          key: windows-x64-${{ hashFiles('apps/windows/src-tauri/Cargo.lock') }}
+      - run: npm ci --prefix apps/web
+      - run: npm ci --prefix apps/windows
+      - run: npm run build --prefix apps/windows
+      - run: cargo test --release --locked --manifest-path apps/windows/src-tauri/Cargo.toml
+      - uses: actions/cache/save@v4
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/windows/src-tauri/target/release
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - name: Install the NSIS package with its WebView2 prerequisite
+        shell: pwsh
+        run: |
+          $version = (Get-Content apps/windows/package.json -Raw | ConvertFrom-Json).version
+          $installer = Get-Item "apps/windows/src-tauri/target/release/bundle/nsis/EdiMarp_${version}_x64-setup.exe"
+          New-Item -ItemType Directory -Path release-files -Force
+          Copy-Item $installer.FullName release-files/EdiMarp-windows-x64.exe
+          $dest = Join-Path $env:RUNNER_TEMP 'EdiMarp'
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          Get-ChildItem $dest
+          $app = Start-Process -FilePath (Join-Path $dest 'edi-marp.exe') -PassThru
+          try {
+            for ($n = 0; $n -lt 60; $n++) {
+              $app.Refresh()
+              if ($app.HasExited) { throw "Installed app exited: $($app.ExitCode)" }
+              if ($app.MainWindowTitle -match 'edi.*marp' -and (Get-Process msedgewebview2 -ErrorAction SilentlyContinue)) { break }
+              Start-Sleep -Milliseconds 500
+            }
+            if ($n -eq 60) { throw 'Installed app failed to open a WebView2 window' }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id }
+          }
+      - name: Exercise editor commands inside WebView2 in a separate test build
+        shell: pwsh
+        env:
+          VITE_WINDOWS_SMOKE: '1'
+        run: |
+          npm run build --prefix apps/windows -- --no-bundle --features smoke
+          if ($LASTEXITCODE -ne 0) { throw 'Test build failed' }
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'EdiMarpSmoke'
+          $env:EDIMARP_SMOKE_REPORT = Join-Path $env:RUNNER_TEMP 'editor-result.txt'
+          $app = Start-Process 'apps/windows/src-tauri/target/release/edi-marp.exe' -PassThru
+          if (!$app.WaitForExit(90000)) {
+            Stop-Process -Id $app.Id
+            throw 'WebView2 editor test timed out'
+          }
+          $report = Get-Content $env:EDIMARP_SMOKE_REPORT -Raw
+          Write-Host "WebView2 editor test: $report"
+          if ($report -ne 'ok' -or $app.ExitCode -ne 0) { throw 'Editor test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edi-marp-windows-x64
+          path: release-files/EdiMarp-windows-x64.exe
+          if-no-files-found: error

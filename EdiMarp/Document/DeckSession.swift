@@ -79,6 +79,7 @@ final class DeckSession: ObservableObject {
         inspectorShown = defaults.bool(forKey: Pref.inspector)
 
         editor.deck = deck
+        editor.themeNames = { [weak self] in ThemeCatalog.all.map(\.name) + (self?.workspaceThemeNames ?? []) }
         editor.onTextChange = { [weak self] text in self?.textChanged(text) }
         editor.onSelectionChange = { [weak self] offset in self?.caretChanged(to: offset) }
 

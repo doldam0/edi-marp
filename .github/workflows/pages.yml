@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "apps/web/**", "EdiMarp/Resources/Web/engine.js", "engine/src/themes/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "apps/web/**", "EdiMarp/Resources/EditorVocabulary.json", "EdiMarp/Resources/Web/engine.js", "engine/src/themes/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

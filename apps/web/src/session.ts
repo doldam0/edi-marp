@@ -99,6 +99,10 @@ export class Session {
         this.update()
       },
       () => this.save(),
+      () => ({
+        project: this.p,
+        themes: this.deck?.themes ?? ['default', 'gaia', 'uncover', 'paper', 'noir'],
+      }),
     )
     this.open(this.p.deck)
     void this.compile()
@@ -171,7 +175,8 @@ export class Session {
       this.editor.updateOptions({ readOnly: true })
       let project
       try {
-        project = typeof selection === 'string' ? await restore(selection) : await openProject(selection)
+        project =
+          typeof selection === 'string' ? await restore(selection) : await openProject(selection)
       } finally {
         this.editor.updateOptions({ readOnly: false })
       }
@@ -212,9 +217,15 @@ export class Session {
     this.run(async () => {
       const name = prompt('새 마크다운 파일 이름', unique(this.p.files, 'slides.md'))?.trim()
       if (!name) return
-      if (/[\\/:*?"<>|]/.test(name) || name.startsWith('.')) throw Error('파일 이름을 확인해 주세요.')
+      if (/[\\/:*?"<>|]/.test(name) || name.startsWith('.'))
+        throw Error('파일 이름을 확인해 주세요.')
       const path = unique(this.p.files, markdown.test(name) ? name : name + '.md')
-      await write(this.p, path, '---\nmarp: true\n---\n\n# ' + path.replace(markdown, '') + '\n', true)
+      await write(
+        this.p,
+        path,
+        '---\nmarp: true\n---\n\n# ' + path.replace(markdown, '') + '\n',
+        true,
+      )
       this.p.deck = path
       this.deck = undefined
       this.stale = true

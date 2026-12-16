@@ -11,8 +11,15 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
+  windows:
+    uses: ./.github/workflows/web-windows.yml
+    permissions:
+      contents: read
+
   dmg:
-    name: Build DMG and publish release
+    name: Build universal macOS DMG
+    permissions:
+      contents: read
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
@@ -24,6 +31,31 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
         run: scripts/make-dmg.sh "${GITHUB_REF_NAME#v}"
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edi-marp-macos
+          path: dist/EdiMarp.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: [dmg, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: edi-marp-*
+          merge-multiple: true
+          path: dist
+      - name: Verify packages and generate checksums
+        working-directory: dist
+        run: |
+          for file in EdiMarp.dmg EdiMarp-windows-x64.exe; do
+            test -s "$file"
+            sha256sum "$file" > "$file.sha256"
+          done
       - name: Release notes from Conventional Commits
         run: |
           tag="$GITHUB_REF_NAME"
@@ -40,9 +72,13 @@ jobs:
             section "Features" feat
             section "Fixes" fix
             section "Performance" perf
-            echo "**Download:** \`EdiMarp.dmg\` below — macOS 26 or later, Apple Silicon and Intel."
+            echo '### Downloads'
             echo
-            echo "The app is not notarized yet. On first launch, open **System Settings → Privacy & Security** and choose **Open Anyway**."
+            echo '- `EdiMarp.dmg` for macOS 26 or later, Apple Silicon and Intel. The app is not notarized.'
+            echo '- `EdiMarp-windows-x64.exe` for Windows x64 with WebView2. The installer is unsigned.'
+            echo '- [Open the web editor](https://doldam0.github.io/edi-marp/editor/).'
+            echo
+            echo 'Desktop PDF export requires Marp CLI and a compatible browser. The web editor uses the browser print dialog.'
             if [ -n "$prev" ]; then
               printf '\n**Full changelog:** %s/%s/compare/%s...%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$prev" "$tag"
             fi
@@ -55,8 +91,8 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
             gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
           else
-            gh release create "$tag" --verify-tag --title "edi · marp $tag" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$tag" dist/* --verify-tag --latest --title "edi · marp $tag" --notes-file "$RUNNER_TEMP/notes.md"
           fi
-          gh release upload "$tag" dist/EdiMarp.dmg dist/EdiMarp.dmg.sha256 --clobber

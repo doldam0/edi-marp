@@ -34,6 +34,8 @@ final class Workspace: ObservableObject {
     @Published var expandedFolders: Set<URL> = []
     @Published var fileTransferError: String?
 
+    // Updated with the file tree. Typing a path never enumerates the disk.
+    private var imageURLs: [URL] = []
     private var editors: [URL: EditorController] = [:]
     private var saveTasks: [URL: Task<Void, Never>] = [:]
     private var terminateObserver: NSObjectProtocol?
@@ -44,7 +46,8 @@ final class Workspace: ObservableObject {
         self.root = root
         scoped = root.startAccessingSecurityScopedResource()
 
-        let decks = Workspace.findDecks(in: root)
+        let files = Workspace.allFiles(in: root)
+        let decks = files.filter(\.isMarkdownFile)
         let deckURL: URL
         if let first = decks.first {
             deckURL = first
@@ -53,7 +56,8 @@ final class Workspace: ObservableObject {
             try? deckURL.writeText(Templates.blank(theme: "default"))
         }
         let themes = Workspace.findThemes(in: root)
-        self.decks = Workspace.findDecks(in: root)
+        self.decks = decks.isEmpty ? [deckURL] : decks
+        imageURLs = files.filter { FileNode(url: $0, isDirectory: false).isImage }
         self.deckURL = deckURL
         self.currentFileURL = deckURL
         self.themeFiles = themes
@@ -108,6 +112,9 @@ final class Workspace: ObservableObject {
     private func adopt(_ editor: EditorController, for url: URL) {
         if editor !== deck.editor {
             editor.onTextChange = { [weak self] text in self?.fileEdited(url, text, isCSS: url.isCSSFile) }
+        }
+        editor.imagePaths = { [weak self] in
+            self?.imageURLs.map { Workspace.relativePath(from: url.deletingLastPathComponent(), to: $0) } ?? []
         }
         editors[url] = editor
         editor.onSave = { [weak self] in self?.saveAndCompile() }
@@ -413,15 +420,13 @@ final class Workspace: ObservableObject {
     }
 
     func bumpTree() {
-        decks = Workspace.findDecks(in: root)
+        let files = Workspace.allFiles(in: root)
+        decks = files.filter(\.isMarkdownFile)
+        imageURLs = files.filter { FileNode(url: $0, isDirectory: false).isImage }
         treeVersion += 1
     }
 
     // MARK: Scanning
-
-    private static func findDecks(in root: URL) -> [URL] {
-        allFiles(in: root).filter(\.isMarkdownFile)
-    }
 
     private static func findThemes(in root: URL) -> [ThemeFile] {
         allFiles(in: root)

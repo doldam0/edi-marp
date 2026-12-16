@@ -56,7 +56,8 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
     /// When true the view ignores the mouse so the SwiftUI row behind it gets clicks.
     var passthrough = false
     /// Workspace folder used to serve relative image paths via `ediasset://`.
-    var assetRoot: URL?
+    var assetRoot: URL? { didSet { if oldValue != assetRoot { cachedAssets = nil; last = nil } } }
+    var assetBase: URL? { didSet { if oldValue != assetBase { cachedAssets = nil } } }
 
     private let assetHandler = AssetSchemeHandler()
     private let ready = ReadyGate()
@@ -91,10 +92,10 @@ final class SlideHostView: WKWebView, WKScriptMessageHandler, WKNavigationDelega
     private var cachedAssets: (source: String, rewritten: String)?
 
     private func prepared(_ svg: String) -> String {
-        guard assetRoot != nil else { return svg }
+        guard let assetRoot else { return svg }
         // SwiftUI may update every visible thumbnail when only the editor changed.
         if let cachedAssets, cachedAssets.source == svg { return cachedAssets.rewritten }
-        let rewritten = AssetRewriter.toScheme(svg)
+        let rewritten = AssetRewriter.toScheme(svg, root: assetRoot, base: assetBase ?? assetRoot)
         cachedAssets = (svg, rewritten)
         return rewritten
     }
