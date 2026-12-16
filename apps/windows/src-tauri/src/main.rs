@@ -215,8 +215,16 @@ async fn pdf(source: String, themes: Vec<String>) -> Result<()> {
     write_bytes(out.path(), &fs::read(output).map_err(err)?, false)
 }
 
+#[cfg(feature = "smoke")]
+#[tauri::command]
+fn smoke_result(app: tauri::AppHandle, report: String) {
+    let output = std::env::var_os("EDIMARP_SMOKE_REPORT").expect("missing report location");
+    fs::write(output, &report).expect("cannot write test result");
+    app.exit(if report == "ok" { 0 } else { 1 });
+}
+
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(Root::default())
         .invoke_handler(tauri::generate_handler![
             choose_folder,
@@ -225,7 +233,10 @@ fn main() {
             move_file,
             download,
             pdf
-        ])
+        ]);
+    #[cfg(feature = "smoke")]
+    let builder = builder.invoke_handler(tauri::generate_handler![smoke_result]);
+    builder
         .run(tauri::generate_context!())
         .expect("EdiMarp startup failed");
 }

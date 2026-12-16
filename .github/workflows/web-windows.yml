@@ -53,40 +53,35 @@ jobs:
           $setup = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$dest" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
           Get-ChildItem $dest
-      - name: Verify navigation, completion and highlighting in WebView2
-        shell: pwsh
-        run: |
-          function Get-WebViewRuntime {
-            @("${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application", "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application") |
-              ForEach-Object { Get-ChildItem "$_\*\msedgewebview2.exe" -ErrorAction SilentlyContinue } |
-              Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          }
-          $runtime = Get-WebViewRuntime
-          if (!$runtime) {
-            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
-            $signature = Get-AuthenticodeSignature $setup
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation') {
-              throw "Invalid WebView2 installer signature"
-            }
-            $install = Start-Process $setup -ArgumentList '/silent /install' -Wait -PassThru
-            Write-Host "Runtime setup exit code: $($install.ExitCode)"
-            $runtime = Get-WebViewRuntime
-          }
-          if (!$runtime) { throw 'Missing WebView2 runtime on runner' }
-          Write-Host "Runtime: $($runtime.FullName)"
-          $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = $runtime.DirectoryName
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9322 --disable-gpu'
-          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'EdiMarpProfile'
-          $app = Start-Process -FilePath (Join-Path $env:RUNNER_TEMP 'EdiMarp/edi-marp.exe') -PassThru
+          $app = Start-Process -FilePath (Join-Path $dest 'edi-marp.exe') -PassThru
           try {
-            node apps/windows/smoke.mjs
-            if ($LASTEXITCODE -ne 0) { throw 'WebView2 startup failed' }
+            for ($n = 0; $n -lt 60; $n++) {
+              $app.Refresh()
+              if ($app.HasExited) { throw "Installed app exited: $($app.ExitCode)" }
+              if ($app.MainWindowTitle -match 'edi.*marp' -and (Get-Process msedgewebview2 -ErrorAction SilentlyContinue)) { break }
+              Start-Sleep -Milliseconds 500
+            }
+            if ($n -eq 60) { throw 'Installed app failed to open a WebView2 window' }
           } finally {
-            if ($app.HasExited) { Write-Host "App exit code: $($app.ExitCode)" }
-            Get-Process edi-marp,msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Name, Id, MainWindowTitle, Path | Out-String | Write-Host
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
+      - name: Exercise editor commands inside WebView2 in a separate test build
+        shell: pwsh
+        env:
+          VITE_WINDOWS_SMOKE: '1'
+        run: |
+          npm run build --prefix apps/windows -- --no-bundle --features smoke
+          if ($LASTEXITCODE -ne 0) { throw 'Test build failed' }
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'EdiMarpSmoke'
+          $env:EDIMARP_SMOKE_REPORT = Join-Path $env:RUNNER_TEMP 'editor-result.txt'
+          $app = Start-Process 'apps/windows/src-tauri/target/release/edi-marp.exe' -PassThru
+          if (!$app.WaitForExit(90000)) {
+            Stop-Process -Id $app.Id
+            throw 'WebView2 editor test timed out'
+          }
+          $report = Get-Content $env:EDIMARP_SMOKE_REPORT -Raw
+          Write-Host "WebView2 editor test: $report"
+          if ($report -ne 'ok' -or $app.ExitCode -ne 0) { throw 'Editor test failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: edi-marp-windows-x64

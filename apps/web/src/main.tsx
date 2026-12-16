@@ -169,6 +169,15 @@ function App({ initial }: { initial: Project }) {
   useEffect(() => {
     if (innerWidth <= 800) s.panel = 'none'
     s.mount(host.current!)
+    if (import.meta.env.VITE_WINDOWS_SMOKE === '1') {
+      void import('./desktopSmoke')
+        .then(({ verifyEditor }) => verifyEditor(s))
+        .then(() => 'ok', (err) => String(err))
+        .then(async (report) => {
+          const { invoke } = await import('@tauri-apps/api/core')
+          await invoke('smoke_result', { report })
+        })
+    }
     const warn = (e: BeforeUnloadEvent) => {
       if (s.hasChanges) {
         e.preventDefault()
