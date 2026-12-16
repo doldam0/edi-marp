@@ -80,7 +80,7 @@ const kind = languages.CompletionItemKind
 export function registerAssistance(editor: monaco.editor.IStandaloneCodeEditor, context: Context) {
   const provider = languages.registerCompletionItemProvider(['markdown', 'css'], {
     triggerCharacters: ['<', '/', '(', '"', "'", ':', ' ', '`', '~', '.', '_'],
-    provideCompletionItems(model, pos) {
+    provideCompletionItems(model, pos, trigger) {
       if (model !== editor.getModel()) return
       const n = pos.lineNumber,
         col = pos.column
@@ -104,11 +104,13 @@ export function registerAssistance(editor: monaco.editor.IStandaloneCodeEditor, 
       const tokenModel = model as monaco.editor.ITextModel & {
         getLanguageIdAtPosition(line: number, column: number): string
       }
+      const manual = trigger.triggerKind === languages.CompletionTriggerKind.Invoke
+      if (!manual && /^ {0,3}(?:```|~~~)\s*$/.test(before)) return
       const lang = tokenModel.getLanguageIdAtPosition(n, Math.max(1, col - 1))
       const list = words.get(lang)
       if (list) {
         const prefix = before.match(lang === 'css' ? /[\w-]*$/ : /\w*$/)![0]
-        if (!prefix && before.length) return
+        if ((!prefix && before.length) || list.includes(prefix)) return
         return { suggestions: list.map((word) => item(prefix, word, kind.Keyword)) }
       }
       const path = before.match(/(?:!\[[^\]]*\]\(\s*|<img\b[^>]*?\bsrc\s*=\s*["'])([^"')<>]*)$/i)

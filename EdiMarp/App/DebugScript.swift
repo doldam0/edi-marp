@@ -117,19 +117,19 @@ enum DebugScript {
         }
     }
 
-    private static func script(_ workspace: Workspace) async {
-        try? await Task.sleep(for: .seconds(1.5))
-        let session = workspace.deck
-        let undo = session.editor.effectiveUndoManager
-        let titles = { session.deck.slides.map(\.title) }
-        let n0 = session.slideCount
-        Diag.log("SCRIPT start: \(n0) slides, titles=\(titles())")
-
-        await waitUntil { session.render != nil }
-        check("initial compile", !session.needsCompile && session.previewCount == n0)
-        let editor = session.editor
-        let originalVim = editor.vimEnabled
-        let initial = editor.text
+    // Keep sample edits out of the deck's autosave and undo history.
+    private static func checkAssistance(_ workspace: Workspace) async {
+        let editor = EditorController(text: "")
+        let undo = editor.effectiveUndoManager
+        editor.onTextChange = { [weak editor] text in editor?.deck = Deck(parsing: text) }
+        editor.themeNames = workspace.deck.editor.themeNames
+        editor.imagePaths = workspace.deck.editor.imagePaths
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = editor.scrollView
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
         editor.vimEnabled = false
         editor.replaceAll(with: "---\nmarp: true\n\n---\n\n```python\n\n```")
         editor.moveCaret(to: 15, focus: true)
@@ -176,16 +176,30 @@ enum DebugScript {
         typeKeys("im<tab>dot<tab>", into: editor)
         check("HTML image completion", editor.text == #"<img src="images/dot.png" alt="">"#, editor.text)
         undo?.removeAllActions()
+        editor.replaceAll(with: "```py\nprint(42)\n")
+        editor.moveCaret(to: editor.text.utf16.count, focus: true)
+        typeKeys("```<cr>", into: editor)
+        check("closing fence preserves Return", editor.text.hasSuffix("\n```\n"), editor.text)
+        editor.textView.breakUndoCoalescing()
         let nested = workspace.root.appendingPathComponent("chapters")
         let imageTag = #"<img src="../images/dot.png">"#
         check("nested image preview", AssetRewriter.toScheme(imageTag, root: workspace.root, base: nested)
             .contains("ediasset:///images/dot.png"))
         check("nested image export", AssetRewriter.inlineDataURIs(imageTag, root: workspace.root, base: nested)
             .contains("data:image/png"))
-        editor.replaceAll(with: initial)
-        editor.vimEnabled = originalVim
-        session.compile()
-        await waitUntil { !session.needsCompile }
+    }
+
+    private static func script(_ workspace: Workspace) async {
+        try? await Task.sleep(for: .seconds(1.5))
+        let session = workspace.deck
+        let undo = session.editor.effectiveUndoManager
+        let titles = { session.deck.slides.map(\.title) }
+        let n0 = session.slideCount
+        Diag.log("SCRIPT start: \(n0) slides, titles=\(titles())")
+
+        await waitUntil { session.render != nil }
+        check("initial compile", !session.needsCompile && session.previewCount == n0)
+        await checkAssistance(workspace)
         session.selectSlide(1)
         await settle()
         check("select slide 1", session.activeSlide == 1, "active=\(session.activeSlide) line=\(session.cursorLine)")
