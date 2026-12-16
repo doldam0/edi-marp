@@ -348,6 +348,7 @@ function App({ initial }: { initial: Project }) {
         <div className="menu history">
           <button
             title="브라우저에 저장한 문서"
+            disabled={s.busy}
             onClick={async () => {
               try {
                 await s.flush()
@@ -366,6 +367,7 @@ function App({ initial }: { initial: Project }) {
               {recent.map((key) => (
                 <button
                   key={key}
+                  disabled={s.busy}
                   onClick={() => {
                     setMenu('')
                     void s.switchProject(key)
