@@ -186,6 +186,14 @@ Things worth calling out:
 In the presenter window: arrows / space / `j` `k` `h` `l` to move, `N` for speaker
 notes with a next-slide preview, `Esc` to exit.
 
+## Editor suggestions
+
+- In Marp front matter and directive comments, start a key such as `theme` or `_class`. Theme values include workspace themes.
+- Type `![](` or `<img src="` to search workspace images by file name or folder. Paths are relative to the active Markdown file.
+- Type `<di` and press Tab to insert a paired `div` tag. Completing `<img` puts the caret in the source attribute.
+- Fenced code blocks offer local keyword completion and syntax highlighting for Python, JavaScript, TypeScript, Swift, Rust, C++, Java, shell, SQL, CSS, JSON and YAML. This uses a bundled vocabulary and works offline.
+- Navigate with the arrow keys, accept with Tab or Return, and dismiss with Escape. Control-Space opens suggestions manually. On macOS, Option-Escape also works if Control-Space switches input sources. With Vim enabled, use Insert mode.
+
 ## Vim mode
 
 Turn it on with the **VIM** button in the editor header, `⌥⌘V`, or Settings → Editor.
@@ -218,7 +226,7 @@ appear in the theme menu and can be edited as text with the brush button.
 cd Packages/EdiCore && swift test     # parser + transforms
 ```
 
-The app also has an opt-in scripted smoke test (47 checks) that drives a real window
+The app also has an opt-in scripted smoke test (58 checks) that drives a real window
 through every slide operation, undo, theme switch, layout change, the editor's deck /
 theme toggle, the custom-theme flow, recursive deck/theme scanning, and image import:
 

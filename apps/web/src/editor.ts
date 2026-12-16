@@ -1,5 +1,5 @@
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
-import 'monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution'
+import { registerAssistance } from './assistance'
 import 'monaco-editor/esm/vs/basic-languages/css/css.contribution'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import { initVimMode, VimMode } from 'monaco-vim'
@@ -11,6 +11,10 @@ monaco.editor.defineTheme('edi', {
   inherit: true,
   rules: [
     { token: 'keyword', foreground: '244cc6', fontStyle: 'bold' },
+    { token: 'keyword.code', foreground: '833cb6', fontStyle: '' },
+    { token: 'number', foreground: '0066b8' },
+    { token: 'strong', fontStyle: 'bold' },
+    { token: 'emphasis', fontStyle: 'italic' },
     { token: 'comment', foreground: '70838b' },
     { token: 'string', foreground: 'b03a52' },
   ],
@@ -26,10 +30,15 @@ export function mount(
   changed: () => void,
   cursor: (line: number) => void,
   save: () => void,
+  context: Parameters<typeof registerAssistance>[1],
 ) {
   const editor = monaco.editor.create(el, {
     model: null,
     automaticLayout: true,
+    wordBasedSuggestions: 'off',
+    quickSuggestions: { other: true, comments: true, strings: true },
+    suggest: { showWords: false, preview: false },
+    quickSuggestionsDelay: 90,
     theme: 'edi',
     fontSize: 15,
     lineHeight: 25,
@@ -49,6 +58,7 @@ export function mount(
     scrollbar: { verticalScrollbarSize: 8 },
     ariaLabel: '마크다운 편집기',
   })
+  registerAssistance(editor, context)
   editor.onDidChangeModelContent(changed)
   editor.onDidChangeCursorPosition((e) => cursor(e.position.lineNumber))
   VimMode.Vim.defineEx('write', 'w', save)
@@ -83,8 +93,9 @@ export function wrap(editor: Editor, mark: string) {
   if (r.isEmpty()) {
     const n = r.startLineNumber,
       line = m.getLineContent(n)
-    const start = line.match(mark === 'comment' ? /^\s*/ : /^\s*(?:(?:#{1,6}|[-*+]|\d+[.)])\s+)?/)![0]
-      .length
+    const start = line.match(
+      mark === 'comment' ? /^\s*/ : /^\s*(?:(?:#{1,6}|[-*+]|\d+[.)])\s+)?/,
+    )![0].length
     r = new monaco.Range(n, start + 1, n, Math.max(start, line.trimEnd().length) + 1)
   }
   const body = m.getValueInRange(r)

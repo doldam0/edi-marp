@@ -29,7 +29,9 @@ test('Marp, manual compilation, autosave, undo and keyboard save', async ({ page
 })
 test('file move, custom theme, presentation and exports', async ({ page }) => {
   await page.getByRole('button', { name: '파일', exact: true }).click()
-  await page.getByTitle('orbit.css', { exact: true }).dragTo(page.getByTitle('assets', { exact: true }))
+  await page
+    .getByTitle('orbit.css', { exact: true })
+    .dragTo(page.getByTitle('assets', { exact: true }))
   await expect(page.getByTitle('assets/orbit.css')).toBeVisible()
   await page.getByTitle('테마').selectOption('paper')
   await expect(page.locator('.tools em')).toHaveCount(0)
@@ -130,4 +132,53 @@ test('a writable folder loads nested assets and saves the active deck', async ({
       return (await file.getFile()).text()
     }),
   ).toBe('# Updated')
+})
+
+test('Marp, HTML, image paths and fenced programming languages', async ({ page }) => {
+  const keys = page.keyboard
+  const lines = page.locator('.view-lines')
+  const widget = page.locator('.suggest-widget.visible')
+  await lines.getByText('Orbit', { exact: false }).last().click()
+  async function reset(text = '') {
+    await keys.press('Escape')
+    await keys.press('ControlOrMeta+a')
+    await keys.press('Backspace')
+    if (text) await keys.insertText(text)
+  }
+  async function complete(input: string, choice: string) {
+    await keys.type(input, { delay: 50 })
+    await expect(widget.locator('.monaco-list-row.focused')).toContainText(choice)
+    await keys.press('Tab')
+  }
+  await reset('---\nmarp: true\n')
+  await complete('the', 'theme')
+  await complete('or', 'orbit')
+  await expect(lines).toContainText('theme: orbit')
+  await reset()
+  await complete('<!-- _cl', '_class')
+  await expect(lines).toContainText('<!-- _class:')
+  await reset()
+  await complete('<di', 'div')
+  await keys.insertText('한글')
+  await expect(lines).toHaveText('<div>한글</div>')
+  await reset()
+  await complete('<im', 'img')
+  await complete('orb', 'assets/orbit.svg')
+  await expect(lines).toHaveText('<img src="assets/orbit.svg" alt="">')
+  await reset()
+  await complete('![](or', 'assets/orbit.svg')
+  await expect(lines).toHaveText('![](assets/orbit.svg)')
+  await reset('```python\n')
+  await complete('pri', 'print')
+  await keys.insertText('(42) # test\n```')
+  const colors = await lines
+    .locator('.view-line')
+    .nth(1)
+    .locator('span > span')
+    .evaluateAll((tokens) => tokens.map((t) => getComputedStyle(t).color))
+  expect(new Set(colors).size).toBeGreaterThanOrEqual(4)
+  await reset()
+  await keys.type('pri')
+  await page.waitForTimeout(250)
+  await expect(widget).toHaveCount(0)
 })
