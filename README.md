@@ -49,9 +49,27 @@ To build on Windows with Rust, MSVC Build Tools, WebView2 and Node 22 installed,
 
 ## macOS download
 
-Grab **EdiMarp.dmg** from the [latest release](https://github.com/doldam0/edi-marp/releases/latest)
-or the [website](https://doldam0.github.io/edi-marp/) — a universal app for
-macOS 26 or later. It is not notarized yet: on first launch, open **System
+Install on macOS 26 or later (Apple Silicon or Intel) with
+[Homebrew](https://github.com/doldam0/homebrew-tap):
+
+```bash
+brew install --cask doldam0/tap/edi-marp
+```
+
+If you already installed the same build from the DMG, add `--adopt` to the
+install command.
+
+To update EdiMarp:
+
+```bash
+brew update
+brew upgrade --cask edi-marp
+```
+
+Alternatively, download **EdiMarp.dmg** from the [latest release](https://github.com/doldam0/edi-marp/releases/latest)
+or the [website](https://doldam0.github.io/edi-marp/).
+
+The app is not notarized yet. If macOS blocks the first launch, open **System
 Settings → Privacy & Security** and choose **Open Anyway**.
 
 The app speaks English, Korean, and Japanese. It follows the system language;

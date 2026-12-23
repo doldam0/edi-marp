@@ -111,6 +111,11 @@ SHA-256 checksums. Set the Windows package and Cargo versions to match the tag.
 The site links to both packages from the latest desktop release. Pushing `main` also redeploys
 the website from `site/`.
 
+The [Homebrew tap](https://github.com/doldam0/homebrew-tap) checks the latest
+GitHub release hourly. Keep the `vX.Y.Z` tag format and `EdiMarp.dmg` asset name.
+To publish the cask update immediately after the desktop release, run
+`gh workflow run update.yml -R doldam0/homebrew-tap`.
+
 **Web-only releases** use the same branch flow and a separate `web-vX.Y.Z`
 tag matching `apps/web/package.json`. The Pages workflow builds the editor at
 `/editor/` when its sources reach `main`. Only a native `vX.Y.Z` tag starts
